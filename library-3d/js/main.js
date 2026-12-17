@@ -1662,13 +1662,24 @@ function exitGame() {
 
 function exitToOverlay(msg) {
   overlay.classList.remove('hidden');
-  enterPrompt.textContent = 'CLICK TO RESUME';
+  enterPrompt.textContent = 'MOVE OR CLICK TO RESUME';
   dragging = false;
   for (const k in keys) keys[k] = false;
   if (msg) flash(msg);
 }
 
-overlay.addEventListener('click', startGame);
+// The splash clears on the first input of any kind — click, keypress or
+// mouse move — not only on clicking the overlay itself. The 0 key is
+// excluded: it is what brings the title back, so it must not clear it again.
+function dismissSplash(e) {
+  if (overlay.classList.contains('hidden')) return;
+  if (e.type === 'keydown' && (e.code === 'Digit0' || e.code === 'Numpad0'))
+    return;
+  startGame();
+}
+window.addEventListener('click', dismissSplash);
+window.addEventListener('keydown', dismissSplash);
+window.addEventListener('mousemove', dismissSplash);
 
 let dragging = false, lastMX = 0, lastMY = 0;
 document.addEventListener('mousedown', (e) => {
