@@ -97,21 +97,20 @@ const DOOR_IN1 = 3.4;
 
 // Wing geometry. Wing A (the player's) occupies z in [-24, 0] with the chasm
 // edge at z = 0. Wing B (the opposite block) occupies z in [30, 54].
-// the rail stands mid-band, ~0.45 m inside the hall edge: flush with the
-// slab edge its 0.1 m posts would hang half on the floor and half over the
-// chasm, and past the light pools their bases sank into an unlit strip
-const WING_A = { back: -WING_DEPTH, front: 0, rail: -0.45, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
-const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + 0.45, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
-// Slab span per wing: 0.6 m buried past the back wall, and the front face
-// flush with the railing's outer post facet (hex posts turn facet-out, so the
-// facet sits 0.0433 m from the post axis). Flush matters: any setback lets the
-// slab edge hide the post bases from below across the chasm, reading as a
-// railing floating over the void. A concrete lip well past the rail would give
-// a ledge to stand on; the book has the protagonist sit on the floor under the
-// railing and dangle his feet over the edge, so the void starts at the rail.
+// The rail is anchored into the hall floor RAIL_INSET (~6 in) inside the
+// floor edge, so every post stands fully on the carpeted slab instead of
+// perched on the edge line.
+const RAIL_INSET = 0.15;
+const WING_A = { back: -WING_DEPTH, front: 0, rail: -RAIL_INSET, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
+const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + RAIL_INSET, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
+// Slab span per wing: 0.6 m buried past the back wall, front face flush with
+// the hall edge. The carpet carries to the edge (inset only a centimetre so
+// the carpet and slab box faces never end up coplanar), so the floor reads as
+// one continuous carpet surface — no lip, no seam, no colour change near the
+// railing.
 const slabSpan = (w) => {
   const back = w.back + (w === WING_A ? -0.6 : 0.6);
-  const front = w.rail + (w === WING_A ? -0.0433 : 0.0433);
+  const front = w.front;
   return { zc: (back + front) / 2, dep: Math.abs(front - back) };
 };
 
@@ -474,14 +473,6 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
 {
   const slabs = new BoxBatch(matConcrete, LEVELS.length * 60 + 8);
   const carpets = new BoxBatch(matCarpet, LEVELS.length * 52 + 8);
-  // faint uniform additive sheen along the edge: radial light pools fade out
-  // before the railing, leaving the post bases dark and reading as floating;
-  // a flat-opacity strip keeps the floor under the rail lit at every angle
-  const matSheen = new THREE.MeshBasicMaterial({
-    color: 0xffe2b8, transparent: true, opacity: 0.10,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  const sheens = new BoxBatch(matSheen, LEVELS.length * 2 + 8);
   const backs = new BoxBatch(matConcrete, 2 * LEVELS.length + 4);
   const ends = new BoxBatch(matConcrete, LEVELS.length * 4);
   const clefs = new BoxBatch(matPlaster, LEVELS.length * 2 * (STAIR_XS.length + 1) + 8);
@@ -495,9 +486,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       // carpets, back walls and clerestory on every storey: the wraparound
       // keeps the player within the detailed band, but a no-clip flight over
       // a facade corridor should still find a floored, walled hall
-      holedSlab(carpets, y0 + 0.012, sp.zc, CORRIDOR_LEN, 0.02, sp.dep - 0.05, w);
-      sheens.add(0, y0 + 0.045, w.rail + (w === WING_A ? -0.45 : 0.45),
-        CORRIDOR_LEN + 1.2, 0.01, 0.8);
+      holedSlab(carpets, y0 + 0.012, sp.zc, CORRIDOR_LEN, 0.02, sp.dep - 0.02, w);
       backs.add(0, y0 + 2.25, w.back - 0.3, CORRIDOR_LEN + 1.2, 4.5, 0.6);
       // clerestory band above the shelves (hides the space behind stacks),
       // broken at each stairwell so the shaft stays open
@@ -744,7 +733,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       if (half > x0) shelfBacks.add((x0 + half) / 2, y0 + SHELF_H / 2, zb, half - x0, SHELF_H, 0.08);
     }
   }
-  slabs.finish(); carpets.finish(); sheens.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
+  slabs.finish(); carpets.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
   slabs.mesh.userData.look = 'slab';
   carpets.mesh.userData.look = 'floor';
   backs.mesh.userData.look = 'wall';

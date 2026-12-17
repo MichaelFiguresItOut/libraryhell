@@ -54,7 +54,10 @@ then open <http://localhost:8787/>.
   1.6 km into a fogged vanishing point: *"it extended down the endless hall
   until it disappeared in a vanishing point."*
 - **The railing** — 4-ft-high pipe railing painted a soft brownish red,
-  zoo-fence style, along the chasm side.
+  zoo-fence style, along the chasm side. Its posts are anchored into the hall
+  floor a hand's width (6 in / 15 cm) inside the floor edge, and the carpet
+  carries seamlessly to the edge: no raised lip, no seam and no colour change
+  anywhere near the railing.
 - **The chasm** — a 100-ft bottomless span; across it stand the matching
   floors of the opposite block, extending upward and downward as far as the
   eye can see (facade storeys continue until their ends sit 300 m past either
