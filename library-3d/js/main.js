@@ -97,8 +97,23 @@ const DOOR_IN1 = 3.4;
 
 // Wing geometry. Wing A (the player's) occupies z in [-24, 0] with the chasm
 // edge at z = 0. Wing B (the opposite block) occupies z in [30, 54].
-const WING_A = { back: -WING_DEPTH, front: 0, rail: -0.05, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
-const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + 0.05, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
+// the rail stands mid-band, ~0.45 m inside the hall edge: flush with the
+// slab edge its 0.1 m posts would hang half on the floor and half over the
+// chasm, and past the light pools their bases sank into an unlit strip
+const WING_A = { back: -WING_DEPTH, front: 0, rail: -0.45, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
+const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + 0.45, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
+// Slab span per wing: 0.6 m buried past the back wall, and the front face
+// flush with the railing's outer post facet (hex posts turn facet-out, so the
+// facet sits 0.0433 m from the post axis). Flush matters: any setback lets the
+// slab edge hide the post bases from below across the chasm, reading as a
+// railing floating over the void. A concrete lip well past the rail would give
+// a ledge to stand on; the book has the protagonist sit on the floor under the
+// railing and dangle his feet over the edge, so the void starts at the rail.
+const slabSpan = (w) => {
+  const back = w.back + (w === WING_A ? -0.6 : 0.6);
+  const front = w.rail + (w === WING_A ? -0.0433 : 0.0433);
+  return { zc: (back + front) / 2, dep: Math.abs(front - back) };
+};
 
 // Bed-chamber footprints, one per break per side: the rooms are only 3.3 m
 // tall with their ceiling plane at +3.28, so the vertical clamp has to drop
@@ -459,20 +474,30 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
 {
   const slabs = new BoxBatch(matConcrete, LEVELS.length * 60 + 8);
   const carpets = new BoxBatch(matCarpet, LEVELS.length * 52 + 8);
+  // faint uniform additive sheen along the edge: radial light pools fade out
+  // before the railing, leaving the post bases dark and reading as floating;
+  // a flat-opacity strip keeps the floor under the rail lit at every angle
+  const matSheen = new THREE.MeshBasicMaterial({
+    color: 0xffe2b8, transparent: true, opacity: 0.10,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const sheens = new BoxBatch(matSheen, LEVELS.length * 2 + 8);
   const backs = new BoxBatch(matConcrete, 2 * LEVELS.length + 4);
   const ends = new BoxBatch(matConcrete, LEVELS.length * 4);
   const clefs = new BoxBatch(matPlaster, LEVELS.length * 2 * (STAIR_XS.length + 1) + 8);
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
     for (const w of [WING_A, WING_B]) {
-      const zc = (w.back + w.front) / 2;
+      const sp = slabSpan(w);
       // slab: floor of this level AND ceiling of the one below. Both carry a
       // stairwell opening at each end of the wing (see the stair towers).
-      holedSlab(slabs, y0 - 0.25, zc, CORRIDOR_LEN + 1.2, 0.5, WING_DEPTH + 1.2, w);
+      holedSlab(slabs, y0 - 0.25, sp.zc, CORRIDOR_LEN + 1.2, 0.5, sp.dep, w);
       // carpets, back walls and clerestory on every storey: the wraparound
       // keeps the player within the detailed band, but a no-clip flight over
       // a facade corridor should still find a floored, walled hall
-      holedSlab(carpets, y0 + 0.012, zc, CORRIDOR_LEN, 0.02, WING_DEPTH - 0.2, w);
+      holedSlab(carpets, y0 + 0.012, sp.zc, CORRIDOR_LEN, 0.02, sp.dep - 0.05, w);
+      sheens.add(0, y0 + 0.045, w.rail + (w === WING_A ? -0.45 : 0.45),
+        CORRIDOR_LEN + 1.2, 0.01, 0.8);
       backs.add(0, y0 + 2.25, w.back - 0.3, CORRIDOR_LEN + 1.2, 4.5, 0.6);
       // clerestory band above the shelves (hides the space behind stacks),
       // broken at each stairwell so the shaft stays open
@@ -488,14 +513,15 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   // roof slab over the top level (far above the fog line: the facade storeys
   // below it carry the stack of floors across the chasm)
   for (const w of [WING_A, WING_B]) {
-    slabs.add(0, ROOF_Y - 0.25, (w.back + w.front) / 2, CORRIDOR_LEN + 1.2, 0.5, WING_DEPTH + 1.2);
+    const sp = slabSpan(w);
+    slabs.add(0, ROOF_Y - 0.25, sp.zc, CORRIDOR_LEN + 1.2, 0.5, sp.dep);
   }
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
     for (const w of [WING_A, WING_B]) {
-      const zc = (w.back + w.front) / 2;
-      ends.add(-CORRIDOR_LEN / 2 - 0.3, y0 + 2.25, zc, 0.6, 4.5, WING_DEPTH + 1.2);
-      ends.add(CORRIDOR_LEN / 2 + 0.3, y0 + 2.25, zc, 0.6, 4.5, WING_DEPTH + 1.2);
+      const sp = slabSpan(w);
+      ends.add(-CORRIDOR_LEN / 2 - 0.3, y0 + 2.25, sp.zc, 0.6, 4.5, sp.dep);
+      ends.add(CORRIDOR_LEN / 2 + 0.3, y0 + 2.25, sp.zc, 0.6, 4.5, sp.dep);
     }
   }
   // --- stairwells in the shelf walls ---------------------------------------
@@ -718,7 +744,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       if (half > x0) shelfBacks.add((x0 + half) / 2, y0 + SHELF_H / 2, zb, half - x0, SHELF_H, 0.08);
     }
   }
-  slabs.finish(); carpets.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
+  slabs.finish(); carpets.finish(); sheens.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
   slabs.mesh.userData.look = 'slab';
   carpets.mesh.userData.look = 'floor';
   backs.mesh.userData.look = 'wall';
@@ -811,7 +837,10 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       const n = Math.floor(CORRIDOR_LEN / sp);
       for (let i = 0; i <= n; i++) {
         dummy.position.set(-CORRIDOR_LEN / 2 + i * sp, y0 + RAIL_H / 2, w.rail);
-        dummy.rotation.set(0, 0, 0);
+        // spin the hex section 30 deg so a flat facet, not a vertex, faces the
+        // void: a vertex would touch the curb face plane and z-fight into a
+        // hairline at every post base
+        dummy.rotation.set(0, Math.PI / 6, 0);
         dummy.scale.set(0.05, RAIL_H, 0.05);
         dummy.updateMatrix();
         posts.setMatrixAt(pi++, dummy.matrix);
@@ -848,7 +877,28 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
 // bathroom. Fixture geometry for all storeys is collected into per-material
 // records and baked into instanced meshes / one plaster batch, so 17 floors
 // of chambers stay cheap to draw.
-const exitGlowLights = [];
+// The exit signs' green spill as a pool of real point lights, re-homed each
+// frame to the chamber doorways nearest the player: chambers exist on both
+// sides of the chasm across 23 detailed storeys (414 of them) and one light
+// each would melt the frame, so the pool carries the ones in view. Every
+// sign still glows on its own — the emissive EXIT face is per-instance —
+// this is only the light the glow throws on the walls and floor.
+const GLOW_SPOTS = [];
+for (let L = DETAIL_MIN; L <= DETAIL_MAX; L++) {
+  for (const bx of BREAKS) {
+    for (const side of [1, -1]) {
+      const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
+      GLOW_SPOTS.push(new THREE.Vector3(bx + 2.55, L * FLOOR_H + 2.8, mir(-4.5)));
+    }
+  }
+}
+const glowPool = [];
+for (let i = 0; i < 8; i++) {
+  const g = new THREE.PointLight(0x44ff88, 0, 8, 1.8);
+  scene.add(g);
+  glowPool.push(g);
+}
+let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 {
   const zdA = Math.abs((WING_A.shelf - 0.24) - (-10.7));   // chamber depth, both sides
   const inst = new Map();
@@ -991,17 +1041,6 @@ const exitGlowLights = [];
           addIM('tpr', 'door', tpGeo, matPaper, rx + 2.6, y0 + 0.75, bz0 + bin * 0.13, { rz: Math.PI / 2 });
           addIM('paper', 'door', unitBox, matPaper, rx + 2.6, y0 + 0.66, bz0 + bin * 0.18, { sx: 0.1, sy: 0.12, sz: 0.01 });
 
-          // the exit sign's greenish glow: a soft green fill low in the chamber
-          // that leaks out through the doorway at night. Only the player's floor
-          // gets the real lights — 238 point lights would melt the frame.
-          // only the breaks a player can actually walk to get real glow lights;
-          // the outer ones stand 240+ m away in fog where nobody will see them
-          if (y0 === 0 && Math.abs(rx) <= 540) {
-            const glow = new THREE.PointLight(0x44ff88, 0.5, 7, 1.8);
-            glow.position.set(rx, 2.4, mir(-5.2));
-            scene.add(glow);
-            exitGlowLights.push(glow);
-          }
         }
       }
     }
@@ -1108,8 +1147,9 @@ function texGlowSoft() {
   const [c, g] = makeCanvas(128, 128);
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   grad.addColorStop(0, 'rgba(255,248,226,0.40)');
-  grad.addColorStop(0.45, 'rgba(255,243,212,0.14)');
-  grad.addColorStop(0.75, 'rgba(255,240,205,0.04)');
+  grad.addColorStop(0.55, 'rgba(255,243,212,0.26)');
+  grad.addColorStop(0.8, 'rgba(255,240,205,0.14)');
+  grad.addColorStop(0.93, 'rgba(255,238,202,0.05)');
   grad.addColorStop(1, 'rgba(255,236,198,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
@@ -1123,9 +1163,11 @@ const matDecalFloor = new THREE.MeshBasicMaterial({
 });
 // One merged mesh of flat quads — not thin boxes: a box's rim faces would
 // sample the bright centre band of the glow texture and show up as hairline
-// lines across the corridor. Quads stay clear of shelf front and railing.
+// lines across the corridor. Quads stay clear of shelf front and railing, and
+// stop short of the slab edge (lightZ + sz must stay behind the rail line) so
+// no additive glow floats over the chasm.
 const decalMesh = (() => {
-  function buildQuads(s, ys) {
+  function buildQuads(s, ys, sz = s) {
     const pos = [], uv = [], idx = [];
     for (const w of [WING_A, WING_B]) {
       for (const L of LEVELS) {
@@ -1133,8 +1175,8 @@ const decalMesh = (() => {
         for (let x = -CORRIDOR_LEN / 2 + 3.5; x < CORRIDOR_LEN / 2; x += 6) {
           for (const y of ys(y0)) {
             const v = pos.length / 3;
-            pos.push(x - s, y, w.lightZ - s, x + s, y, w.lightZ - s,
-                     x + s, y, w.lightZ + s, x - s, y, w.lightZ + s);
+            pos.push(x - s, y, w.lightZ - sz, x + s, y, w.lightZ - sz,
+                     x + s, y, w.lightZ + sz, x - s, y, w.lightZ + sz);
             uv.push(0, 0, 1, 0, 1, 1, 0, 1);
             idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
           }
@@ -1148,10 +1190,10 @@ const decalMesh = (() => {
     return g;
   }
   const ceilMesh = new THREE.Mesh(
-    buildQuads(1.6, (y0) => [y0 + 4.34]), matDecal);
+    buildQuads(1.6, (y0) => [y0 + 4.34], 1.4), matDecal);
   // floor quads a touch wider so the wash spreads before it fades
   const floorMesh = new THREE.Mesh(
-    buildQuads(1.9, (y0) => [y0 + 0.06]), matDecalFloor);
+    buildQuads(1.9, (y0) => [y0 + 0.06], 1.5), matDecalFloor);
   ceilMesh.renderOrder = 2;
   floorMesh.renderOrder = 2;
   const grp = new THREE.Group();
@@ -1251,7 +1293,7 @@ function setLights(on) {
     lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
   }
   matRoomCeil.emissiveIntensity = on ? 0.5 : 0.04;
-  for (const g of exitGlowLights) g.intensity = on ? 0.9 : 1.7;
+  glowLevel = on ? 0.9 : 2.2;
   applyFixtureMode();
 }
 
@@ -1771,6 +1813,24 @@ function updatePlayer(dt) {
   camera.rotation.set(pitch, yaw, 0);
 
   updateFixtureLights(pos);
+  updateGlowLights(pos);
+}
+
+// Home the glow pool on the doorway spots nearest the player, restricted to
+// the storeys around them: a sign two floors up throws no light into view
+// through the slabs, so the pool never pops a glow where it can be seen.
+function updateGlowLights(pos) {
+  const cand = [];
+  for (let i = 0; i < GLOW_SPOTS.length; i++)
+    if (Math.abs(GLOW_SPOTS[i].y - pos.y) < 12) cand.push(i);
+  cand.sort((a, b) => GLOW_SPOTS[a].distanceToSquared(pos) - GLOW_SPOTS[b].distanceToSquared(pos));
+  for (let i = 0; i < glowPool.length; i++) {
+    const g = glowPool[i];
+    const idx = cand[i];
+    if (idx === undefined) { g.intensity = 0; continue; }
+    g.position.copy(GLOW_SPOTS[idx]);
+    g.intensity = glowLevel;
+  }
 }
 
 let dustFall = 0;
