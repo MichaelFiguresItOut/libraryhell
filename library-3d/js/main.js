@@ -819,13 +819,16 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   // them halves the post cost on 145 storeys
   const postGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
   for (const w of [WING_A, WING_B]) {
-    const rails = new THREE.InstancedMesh(railGeo, matRail, LEVELS.length * 3);
+    const rails = new THREE.InstancedMesh(railGeo, matRail, LEVELS.length * 2);
     const posts = new THREE.InstancedMesh(postGeo, matRail, LEVELS.length * (Math.floor(CORRIDOR_LEN / 2) + 1));
     rails.frustumCulled = false; posts.frustumCulled = false;
     let ri = 0, pi = 0;
     for (const L of LEVELS) {
       const y0 = L * FLOOR_H;
-      for (const [h, r] of [[RAIL_H, 0.06], [0.7, 0.045], [0.22, 0.04]]) {
+      // two rungs only (top + middle): the narrator dangles his legs over the
+      // edge and rests his arms on the rail, so there must be open space below
+      // the middle rung — hence no bottom rail
+      for (const [h, r] of [[RAIL_H, 0.06], [0.7, 0.045]]) {
         dummy.position.set(0, y0 + h, w.rail);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(CORRIDOR_LEN, r, r);
