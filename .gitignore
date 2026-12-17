@@ -1,6 +1,12 @@
 # runtime log
 server.log
 
+# local GitHub push token — never commit (repo is public)
+github-pat.txt
+
+# personal working notes for the agent — local only
+/AGENTS.md
+
 # old project revisions (40 MB, superseded)
 Z_OLD/
 
