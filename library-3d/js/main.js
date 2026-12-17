@@ -10,7 +10,7 @@
      matching floors, up and down as far as the eye can see — a prison block
      with books on shelves instead of jail cells.
    - Breaks in the shelves with: a round clock ~2 m across with large black
-     hands and a digital readout ("Year 0000000, Day 2"), a food kiosk near
+     hands and a digital readout ("Year 0000000, Day 1"), a food kiosk near
      the railing, a rules sign ("Welcome to Hell..."), and an open entrance
      to a small room with seven metal-framed beds, a drinking fountain and
      a bathroom with a full-length mirror.
@@ -242,7 +242,7 @@ function texReadout() {
   g.font = 'bold 30px "Courier New", monospace';
   g.textAlign = 'center';
   g.fillText('YEAR 0000000', 128, 40);
-  g.fillText('DAY 2', 128, 76);
+  g.fillText('DAY 1', 128, 76);
   return toTexture(c);
 }
 
@@ -1654,7 +1654,7 @@ function respawn() {
   pos.copy(SPAWN);
   vel.set(0, 0, 0);
   yawBase = SPAWN_YAW; yawMouse = 0; pitch = -0.02;
-  flash('YOU ARE BACK WHERE YOU AWOKE — YEAR 0000000, DAY 2');
+  flash('YOU ARE BACK WHERE YOU AWOKE — YEAR 0000000, DAY 1');
 }
 
 /* No pointer lock anywhere: looking means holding the left button and
@@ -1668,7 +1668,7 @@ function startGame() {
   overlay.classList.add('hidden');
   if (!started) {
     started = true;
-    flash('YEAR 0000000 · DAY 2 — YOU AWOKE IN THE CORRIDOR', 3600);
+    flash('YEAR 0000000 · DAY 1 — YOU AWOKE IN THE CORRIDOR', 3600);
   }
 }
 

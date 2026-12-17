@@ -74,7 +74,7 @@ then open <http://localhost:8787/>.
   chambers line up across the chasm:
   - the **2-metre round clock** (*"almost two meters in diameter"*) with
     large black hands (stopped at 6 o'clock, the hour the lights came on) and
-    the digital readout **YEAR 0000000 / DAY 2** on a small glowing plate
+    the digital readout **YEAR 0000000 / DAY 1** on a small glowing plate
     **underneath the face**;
   - the **food kiosk** near the panel (*"whatever you would like to eat.
     Just ask for it"*);
