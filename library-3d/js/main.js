@@ -1511,9 +1511,10 @@ function stairQuery(x, z, feet) {
     if (top > feet + STAIR_STEP_MARGIN && bot < feet + 1.75) block = true;
     else if (top <= feet + STAIR_STEP_MARGIN && (ground == null || top > ground)) ground = top;
   }
-  // inside a flight footprint with nothing to stand on is open shaft void,
-  // and a surface far below the feet is a drop, not a step
-  if (inside && (ground == null || ground < feet - 0.6)) block = true;
+  // inside a flight footprint with nothing to stand on is open shaft void.
+  // (A surface far below the feet must NOT block: that fires mid-jump the
+  // moment the feet leave the landing, and clipped every stair jump.)
+  if (inside && ground == null) block = true;
   return { block, ground, inside };
 }
 
@@ -1866,7 +1867,11 @@ function updatePlayer(dt) {
     const cap = inRoom ? 3.23 : 4.45;
     let ny = pos.y + vel.y * dt;
     if (vel.y > 0) {
-      if (ny > lvl * FLOOR_H + cap) { ny = lvl * FLOOR_H + cap; vel.y = 0; }
+      // the flat storey cap is for open corridor; inside a stair footprint the
+      // sloped soffit / landing slab above is the real ceiling and stairQuery
+      // already stops the rise at it — the flat cap would clip jumps on the
+      // mid-landing, which sits half a storey below its band's ceiling
+      if (!sq.inside && ny > lvl * FLOOR_H + cap) { ny = lvl * FLOOR_H + cap; vel.y = 0; }
       if (stairQuery(pos.x, pos.z, ny - 1.65).block) { ny = pos.y; vel.y = 0; }
     }
     if (ground == null) {
