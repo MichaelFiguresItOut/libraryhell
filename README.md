@@ -40,6 +40,11 @@ then open <http://localhost:8787/>.
 > the camera past the browser window, and a plain click (or `Esc`, or
 > `Ctrl-C`) always brings the title screen back.
 >
+> **Free flight.** With no-clip on — or while floating over the chasm —
+> `W`/`S` move along wherever the mouse points, pitch included: aim up and
+> press `W` to climb, `S` backs away. `A`/`D` stay horizontal. On the ground
+> the same keys walk flat, as before.
+>
 > **No-clip.** By default walls, floors, railings and chamber walls are
 > solid. `L` toggles no-clip so you can pass through them; the HUD shows
 > `· NO-CLIP` while it is on.

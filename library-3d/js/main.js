@@ -1753,8 +1753,17 @@ const target = new THREE.Vector3();
 
 function updatePlayer(dt) {
   const yaw = yawBase + yawMouse;
-  fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-  right.set(-fwd.z, 0, fwd.x);
+  // free flight (noclip on, or floating over the chasm): W/S follow the full
+  // view direction, pitch included, so aiming up and pressing W climbs and
+  // S backs away; on the ground the same keys stay flat so walking walks
+  const freeFly = noClip || (pos.z > WING_A.rail && pos.z < WING_B.rail);
+  if (freeFly) {
+    const cp = Math.cos(pitch);
+    fwd.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+  } else {
+    fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  }
+  right.set(Math.cos(yaw), 0, -Math.sin(yaw));
   wish.set(0, 0, 0);
   if (keys.KeyW) wish.add(fwd);
   if (keys.KeyS) wish.sub(fwd);
@@ -1765,10 +1774,11 @@ function updatePlayer(dt) {
   const vy = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0);
   const speed = (keys.ShiftLeft || keys.ShiftRight) ? RUN : WALK;
   if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
-  target.copy(wish);
+  // horizontal motion eases in; vertical answers at once, and in free flight
+  // the pitch component of W/S joins it so looking up and pressing W climbs
+  target.set(wish.x, 0, wish.z);
   vel.lerp(target, 1 - Math.exp(-ACCEL * dt));
-  // vertical answers the key at once: no lag when rising or sinking
-  vel.y = vy * speed;
+  vel.y = vy * speed + wish.y;
 
   if (noClip) {
     pos.addScaledVector(vel, dt);
