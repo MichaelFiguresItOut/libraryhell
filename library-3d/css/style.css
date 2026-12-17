@@ -1,0 +1,116 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: #0d0b09;
+  font-family: "Georgia", "Times New Roman", serif;
+  color: #d8d2c4;
+}
+
+#app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* ---------- vignette ---------- */
+#vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 3;
+  background: radial-gradient(ellipse at center,
+              rgba(0,0,0,0) 52%, rgba(0,0,0,0.28) 78%, rgba(0,0,0,0.62) 100%);
+}
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+
+#clockhud {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  font-family: "Courier New", monospace; font-size: 13px; letter-spacing: 2px;
+  color: #b9ae94; text-shadow: 0 1px 3px #000;
+  background: rgba(10, 8, 6, 0.45); padding: 6px 14px; border-radius: 3px;
+  border: 1px solid rgba(120, 105, 80, 0.25);
+}
+#lightstate { color: #8f8672; }
+
+#flash {
+  position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+  font-size: 20px; letter-spacing: 4px; text-align: center;
+  color: #e4dcc6; text-shadow: 0 2px 8px #000;
+  opacity: 0; transition: opacity 0.6s ease;
+  font-variant: small-caps;
+}
+#flash.show { opacity: 1; }
+
+/* F-inspect caption: a line of Peck's text about what you face */
+#inspect {
+  position: absolute; top: 58px; left: 50%; transform: translateX(-50%);
+  width: min(760px, 88vw);
+  background: rgba(12, 10, 8, 0.82);
+  border: 1px solid rgba(130, 112, 84, 0.35); border-radius: 4px;
+  padding: 10px 18px; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 0.35s ease;
+}
+#inspect.show { opacity: 1; }
+#inspect b {
+  display: block; font-family: "Courier New", monospace; font-size: 11px;
+  letter-spacing: 3px; color: #b9ae94; margin-bottom: 5px;
+}
+#inspect span {
+  font-family: Georgia, serif; font-style: italic; font-size: 15px;
+  line-height: 1.5; color: #e8dcc0;
+}
+
+#help {
+  position: absolute; left: 16px; bottom: 16px;
+  background: rgba(12, 10, 8, 0.62); border: 1px solid rgba(130, 112, 84, 0.3);
+  border-radius: 4px; padding: 12px 16px; min-width: 250px;
+  font-family: "Courier New", monospace; font-size: 12px;
+  backdrop-filter: blur(2px);
+}
+#help.hidden { display: none; }
+.help-title {
+  font-size: 11px; letter-spacing: 3px; color: #a39878;
+  border-bottom: 1px solid rgba(130, 112, 84, 0.35);
+  padding-bottom: 6px; margin-bottom: 8px;
+}
+.help-row { display: flex; justify-content: space-between; gap: 18px; padding: 2px 0; color: #cfc6ae; }
+.help-row b { color: #e8dfc6; font-weight: bold; }
+.help-row span { color: #9a9077; }
+
+/* ---------- start / pause overlay ---------- */
+#overlay {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(24,20,15,0.88) 0%, rgba(8,7,5,0.97) 100%);
+  cursor: pointer;
+  transition: opacity 0.8s ease;
+}
+#overlay.hidden { opacity: 0; pointer-events: none; }
+
+#overlay-inner {
+  max-width: 720px; text-align: center; padding: 40px 30px;
+}
+#overlay-kicker {
+  font-family: "Courier New", monospace; font-size: 11px; letter-spacing: 4px;
+  color: #8a7f66; margin-bottom: 18px;
+}
+#overlay h1 {
+  font-size: 64px; font-weight: normal; letter-spacing: 14px;
+  color: #e6ddc4; text-shadow: 0 0 30px rgba(180, 150, 90, 0.25);
+  margin-bottom: 26px; font-variant: small-caps;
+}
+#overlay .quote {
+  font-style: italic; font-size: 15px; line-height: 1.7; color: #b3a88d;
+  margin-bottom: 30px;
+}
+#overlay .controls {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px;
+  font-family: "Courier New", monospace; font-size: 12px; color: #9a9077;
+  margin-bottom: 36px;
+}
+#overlay .controls b { color: #ded4b8; }
+#enter-prompt {
+  font-family: "Courier New", monospace; font-size: 15px; letter-spacing: 5px;
+  color: #cfc09a; animation: pulse 2.2s ease-in-out infinite;
+}
+#overlay .foot {
+  margin-top: 34px; font-size: 11px; line-height: 1.6; color: #6f6650;
+  font-style: italic;
+}
+@keyframes pulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }

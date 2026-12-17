@@ -1,0 +1,13 @@
+# runtime log
+server.log
+
+# old project revisions (40 MB, superseded)
+Z_OLD/
+
+# stray debug screenshots at the repo root (game assets live in library-3d/)
+/*.png
+
+# book source material: the epub and its extracted text/chapters
+# (source reference only; not needed to run the game)
+/*.epub
+extracted/

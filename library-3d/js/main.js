@@ -1,0 +1,1880 @@
+/* ============================================================================
+   THE LIBRARY — a 3D recreation of the Hell of "A Short Stay in Hell"
+   (Steven L. Peck, after Jorge Luis Borges' "The Library of Babel")
+
+   Canonical details from the book that this scene tries to honor:
+   - A long corridor about twelve feet wide, gray institutional carpet.
+   - A thick metal pipe-like railing about four feet high, painted a soft
+     brownish red, zoo-fence style, along one side of the corridor.
+   - A hundred-foot bottomless chasm on the other side, across which stand
+     matching floors, up and down as far as the eye can see — a prison block
+     with books on shelves instead of jail cells.
+   - Breaks in the shelves with: a round clock ~2 m across with large black
+     hands and a digital readout ("Year 0000000, Day 2"), a food kiosk near
+     the railing, a rules sign ("Welcome to Hell..."), and an open entrance
+     to a small room with seven metal-framed beds, a drinking fountain and
+     a bathroom with a full-length mirror.
+   - Every book identical: light brown calfskin, gilded edges, thick white
+     pages, solid blocks of gibberish text.
+   - Lights out at night; the only light is a faint greenish glow from the
+     dim exit sign facing into the room with the beds.
+   - The dead in white cotton smocks, barefoot, scattered in a daze, some
+     sitting on the floor under the railing dangling their feet.
+   ==========================================================================*/
+
+import * as THREE from '../vendor/three.module.js';
+
+/* ---------------------------------------------------------------- constants */
+
+// Book-faithful dimensions (feet converted to meters).
+// Long enough that the periodic zone (breaks + stairwells + shelf bays) covers
+// the whole fog-visible range around the wraparound seam (±WRAP_X), so nothing
+// far away changes visibility when the player is shifted across it.
+const CORRIDOR_LEN = 1600;
+const CORRIDOR_W   = 3.6;         // ~12 ft wide corridor
+// seven bed positions per chamber, every one of them separate: two down the
+// left wall, one by the right wall, two in the middle, two across the back —
+// and none of them in the doorway's path. Shared by the geometry and the
+// collision boxes so the two can never drift apart.
+const BED_SPOTS = (rx, mir) => [
+  [rx - 2.6, mir(-5.2), 0], [rx - 2.6, mir(-7.9), 0],
+  [rx + 2.6, mir(-7.5), 0],
+  [rx, mir(-5.2), 0], [rx, mir(-7.9), 0],
+  [rx - 2.4, mir(-9.95), Math.PI / 2], [rx, mir(-9.95), Math.PI / 2],
+];
+const RAIL_H       = 1.22;        // ~4 ft high railing
+const CHASM_W      = 30;          // ~100 ft span across the chasm
+const WING_DEPTH   = 24;          // depth of each floor slab (corridor + stacks)
+const FLOOR_H      = 5.0;         // floor-to-floor height
+const SHELF_H      = 3.3;         // height of the bookshelves
+const DETAIL_MIN   = -11;         // lowest storeys with full detail (chambers, stairs, collisions)
+const DETAIL_MAX   = 11;          // highest storeys with full detail
+// Facade-only storeys above and below the detailed band: the stack of
+// matching floors seen across the chasm keeps going until the fog swallows
+// its ends, so the chasm has no top and no bottom, as in the story. The
+// extension reaches ±360 m so the facade ends sit ≥300 m from either vertical
+// wrap seam — beyond the FogExp2(0.006) visibility line — exactly like the
+// hall's periodic zone covers the fog-visible range around its seam, so
+// nothing far away changes visibility when the player is shifted across it.
+const LEVEL_MIN    = DETAIL_MIN - 61;
+const LEVEL_MAX    = DETAIL_MAX + 61;
+const LEVELS       = [];          // floor indices (player floor = 0)
+for (let i = LEVEL_MIN; i <= LEVEL_MAX; i++) LEVELS.push(i);
+const DETAIL_LEVELS = [];         // storeys that get chambers, stairs, collisions
+for (let i = DETAIL_MIN; i <= DETAIL_MAX; i++) DETAIL_LEVELS.push(i);
+// stairwell pocket wall boxes, recorded during stairwell build and
+// registered as colliders once COLLIDERS exists (BoxBatch is visual-only)
+const POCKET_WALL_BOXES = [];
+const ROOF_Y       = (LEVEL_MAX + 1) * FLOOR_H;    // top slab height
+const DETAIL_ROOF_Y = (DETAIL_MAX + 1) * FLOOR_H;  // slab capping the detailed stair shafts
+// Vertical shift for the wraparound: the detailed band (chambers, stairs,
+// colliders) is storey-periodic and maps onto itself under this shift, so
+// the swap is invisible; the facade storeys above and below repeat the same
+// rhythm and the roof/pit caps sit far beyond the fog line.
+const WRAP_Y_PERIOD = DETAIL_LEVELS.length * FLOOR_H;
+const WRAP_Y_TOP   = 59.5;        // fly above this and the world shifts down
+const WRAP_Y_BOT   = -56.5;       // sink below this and the world shifts up
+
+const BAY_W = 1.8;                                  // one shelf bay wide
+const N_BAYS = Math.floor(CORRIDOR_LEN / BAY_W);   // 666 bays per wall
+const BAY_X0 = -N_BAYS * BAY_W / 2 + BAY_W / 2;    // first bay center
+const bayX = (i) => BAY_X0 + i * BAY_W;
+
+// Breaks in the shelves (book says ~every 300 yards; 180 m keeps the rhythm
+// visible through the fog while staying plausible).
+const BREAKS = [-720, -540, -360, -180, 0, 180, 360, 540, 720];
+// Wraparound seam: the hall's contents repeat exactly every 180 m (breaks on
+// multiples of 180, stairwells at the half-offsets between), so shifting the
+// player back one period when crossing ±WRAP_X leaves the view identical on
+// both sides of the jump — the stacks read as endless, as in the novel,
+// without building (or rendering) more world.
+const WRAP_X = 480, WRAP_PERIOD = 180;
+const BREAK_W = 3.6;                               // width of the gap
+// each break is a solid panel flush with the shelf wall: fixtures (clock,
+// readout, sign, slot) mount on it and the chamber entrance is an opening
+// at its right end
+const PANEL_HALF = 3.4;
+const DOOR_IN0 = 1.7;                              // entrance opening offsets
+const DOOR_IN1 = 3.4;
+
+// Wing geometry. Wing A (the player's) occupies z in [-24, 0] with the chasm
+// edge at z = 0. Wing B (the opposite block) occupies z in [30, 54].
+const WING_A = { back: -WING_DEPTH, front: 0, rail: -0.05, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
+const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + 0.05, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
+
+const SPAWN = new THREE.Vector3(0, 1.65, -1.8);    // where the protagonist awoke
+const SPAWN_YAW = -Math.PI / 2;                    // facing down the corridor (+x)
+
+// Deterministic RNG so the library is the same on every visit.
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20261215);
+const rr = (a, b) => a + rand() * (b - a);
+
+/* ---------------------------------------------------------------- renderer */
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+document.getElementById('app').appendChild(renderer.domElement);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 900);
+camera.rotation.order = 'YXZ';
+
+/* ------------------------------------------------------------ canvas textures */
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+function toTexture(canvas, rx = 1, ry = 1) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = MAX_ANISO;
+  return t;
+}
+
+// Drab gray, highly functional public-building carpet.
+function texCarpet() {
+  const [c, g] = makeCanvas(256, 256);
+  g.fillStyle = '#67645c'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5200; i++) {
+    const v = 88 + Math.floor(rand() * 30);
+    g.fillStyle = `rgba(${v},${v - 2},${v - 8},0.5)`;
+    g.fillRect(rand() * 256, rand() * 256, 1.6, 1.6);
+  }
+  // plain, seamless: the story calls it "drab, gray, highly functional"
+  return toTexture(c, 300, 12);
+}
+
+// Poured concrete for slabs, walls and ceilings.
+function texConcrete() {
+  const [c, g] = makeCanvas(256, 256);
+  g.fillStyle = '#7b766c'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3800; i++) {
+    const v = 100 + Math.floor(rand() * 40);
+    g.fillStyle = `rgba(${v},${v - 3},${v - 10},0.35)`;
+    g.fillRect(rand() * 256, rand() * 256, 2, 2);
+  }
+  // no stain ellipses here: box faces span the whole texture, so on small
+  // horizontal faces (treads, landings) they read as round dirty spots
+  return toTexture(c);
+}
+
+// Walls of identical volumes, as the novel describes it: "Each volume appeared
+// to be identical on the outside. They were bound in light brown high-quality
+// calfskin. The edges were gilded in bright gold." So every spine gets the same
+// light brown calfskin and the same bright gilt edges — one uniform edition.
+// One texture = one 1.8 m x 3.3 m bay face.
+function texBooks() {
+  const [c, g] = makeCanvas(512, 512);
+  const rows = 6, rowH = 512 / rows;
+  g.fillStyle = '#150e07'; g.fillRect(0, 0, 512, 512);
+  const n = 16, w = 512 / n;
+  for (let row = 0; row < rows; row++) {
+    const top = row * rowH;
+    for (let i = 0; i < n; i++) {
+      const x = i * w;
+      g.fillStyle = '#b28d66';                               // light brown calfskin
+      g.fillRect(x + 1, top + 3, w - 2, rowH - 10);
+      g.fillStyle = 'rgba(60,40,22,0.4)';                    // seam between volumes
+      g.fillRect(x + w - 2.5, top + 3, 1.5, rowH - 10);
+      g.fillStyle = 'rgba(232,190,96,0.9)';                  // bright gilt edges
+      g.fillRect(x + 2, top + 7, w - 5, 2.5);
+      g.fillRect(x + 2, top + rowH - 13, w - 5, 2.5);
+    }
+    // baked-in shelf board between rows
+    g.fillStyle = '#241a10'; g.fillRect(0, top + rowH - 7, 512, 7);
+    g.fillStyle = 'rgba(120,95,60,0.35)'; g.fillRect(0, top + rowH - 7, 512, 1.5);
+  }
+  return toTexture(c);
+}
+
+// The big round wall clock: cream face, large black hands (six o'clock — the
+// hour the lights came on), digital readout in the center of the face.
+function texClock() {
+  const [c, g] = makeCanvas(512, 512);
+  g.fillStyle = '#0f0c09'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#ece3cd';
+  g.beginPath(); g.arc(256, 256, 236, 0, 7); g.fill();
+  g.lineWidth = 10; g.strokeStyle = '#191713';
+  g.beginPath(); g.arc(256, 256, 231, 0, 7); g.stroke();
+  for (let i = 0; i < 60; i++) {                             // tick marks
+    const a = (i / 60) * Math.PI * 2;
+    const major = i % 5 === 0;
+    const r0 = major ? 196 : 210, r1 = 222;
+    g.strokeStyle = '#191713'; g.lineWidth = major ? 9 : 3;
+    g.beginPath();
+    g.moveTo(256 + Math.sin(a) * r0, 256 - Math.cos(a) * r0);
+    g.lineTo(256 + Math.sin(a) * r1, 256 - Math.cos(a) * r1);
+    g.stroke();
+  }
+  g.strokeStyle = '#141210'; g.lineCap = 'round';
+  g.lineWidth = 15;                                          // hour hand at 6
+  g.beginPath(); g.moveTo(256, 256); g.lineTo(256, 372); g.stroke();
+  g.lineWidth = 9;                                           // minute at 12
+  g.beginPath(); g.moveTo(256, 256); g.lineTo(256, 78); g.stroke();
+  g.fillStyle = '#141210';
+  g.beginPath(); g.arc(256, 256, 13, 0, 7); g.fill();
+  return toTexture(c);
+}
+
+// the digital readout hangs UNDER the clock, not on its face
+function texReadout() {
+  const [c, g] = makeCanvas(256, 96);
+  g.fillStyle = '#0a0a0a'; g.fillRect(0, 0, 256, 96);
+  g.strokeStyle = '#2a2a2a'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 92);
+  g.fillStyle = '#ff4136';
+  g.shadowColor = '#ff4136'; g.shadowBlur = 8;
+  g.font = 'bold 30px "Courier New", monospace';
+  g.textAlign = 'center';
+  g.fillText('YEAR 0000000', 128, 40);
+  g.fillText('DAY 2', 128, 76);
+  return toTexture(c);
+}
+
+function wrapText(g, text, x, y, maxW, lh) {
+  const words = text.split(' ');
+  let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (g.measureText(test).width > maxW && line) {
+      g.fillText(line, x, y); line = w; y += lh;
+    } else line = test;
+  }
+  if (line) g.fillText(line, x, y);
+  return y + lh;
+}
+
+// The reflective rules sign, large black letters.
+const SIGN_WELCOME =
+  'Welcome to Hell. This Hell is based upon a short story by Jorge Luis Borges from your world called \u201CThe Library of Babel.\u201D Here you will find all the books that can possibly be written. When you are ready to leave, find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination. During your stay you may be interested in reading a book on Zoroastrianism. By special arrangement, there is one on every floor. The other books are randomized. The food kiosk will provide whatever you would like to eat. Just ask for it. We would ask that you please follow a few simple rules during your stay in Hell:';
+const SIGN_RULES = [
+  '1. Please be kind. Treat others as you would like to be treated. Failure to do this will bring unhappiness and misery to you and your fellow citizens.',
+  '2. Do not get discouraged. Remember nothing lasts forever. Someday this will be a distant memory.',
+  '3. Please leave towels on the floor if you wish them to be cleaned. Hang up those you wish to use again.',
+  '4. Books not in your possession will be returned to their original place on the stacks every night. A book will be considered in your possession if you are touching it.',
+  '5. If you are killed you will be restored to life on the following day. Please try to avoid death as much as possible.',
+  '6. All contracts, bonds, commitments, covenants, pledges, and promises entered into prior to your entering Hell are null and void. This includes, but is not limited to: debt, marriage, natural births and adoptions, requirements of citizenship, military obligations, student loans, etc.',
+  '7. Remember you are never really alone. Although it may feel like it for very long stretches of time.',
+  '8. Please don\u2019t write on, mark, or mar library materials. Although repairs are made nightly, we would like to keep repairs to a minimum.',
+  '9. Lastly, you are here to learn something. Don\u2019t try to figure out what it is. This can be frustrating and unproductive.',
+];
+// One reflective sign per break, single-sided like the novel describes: the
+// welcome text and all nine rules on the one face that faces the hallway,
+// large black letters, the slot below the sign.
+function texSign() {
+  const [c, g] = makeCanvas(1280, 1440);
+  g.fillStyle = '#d9ded1'; g.fillRect(0, 0, 1280, 1440);    // reflective bg
+  g.strokeStyle = '#1c1c1c'; g.lineWidth = 16; g.strokeRect(8, 8, 1264, 1424);
+  g.fillStyle = '#141414'; g.textAlign = 'center';
+  g.font = 'bold 78px Georgia, serif';
+  g.fillText('WELCOME TO HELL', 640, 100);
+  g.textAlign = 'left';
+  let y = 170;
+  g.font = '26px Georgia, serif';
+  y = wrapText(g, SIGN_WELCOME, 56, y, 1168, 32);
+  y += 18;
+  for (const rule of SIGN_RULES) y = wrapText(g, rule, 56, y, 1168, 32) + 10;
+  g.textAlign = 'center'; g.font = 'italic 34px Georgia, serif';
+  g.fillStyle = '#3a3a3a';
+  g.fillText('We hope you enjoy your stay here.', 640, 1392);
+  return toTexture(c);
+}
+
+function texKioskSign() {
+  const [c, g] = makeCanvas(256, 96);
+  g.fillStyle = '#14161a'; g.fillRect(0, 0, 256, 96);
+  g.strokeStyle = '#3c4247'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 92);
+  g.fillStyle = '#7dff9c'; g.textAlign = 'center';
+  g.shadowColor = '#7dff9c'; g.shadowBlur = 8;
+  g.font = 'bold 27px "Courier New", monospace';
+  g.fillText('FOOD KIOSK', 128, 42);
+  g.font = '15px "Courier New", monospace';
+  g.fillText('JUST ASK', 128, 70);
+  return toTexture(c);
+}
+
+function texExit() {
+  const [c, g] = makeCanvas(128, 48);
+  g.fillStyle = '#03140a'; g.fillRect(0, 0, 128, 48);
+  g.fillStyle = '#6dffaa'; g.textAlign = 'center';
+  g.shadowColor = '#6dffaa'; g.shadowBlur = 7;
+  g.font = 'bold 30px "Courier New", monospace';
+  g.fillText('EXIT', 64, 34);
+  return toTexture(c);
+}
+
+/* ---------------------------------------------------------------- materials */
+
+const carpetTex = texCarpet();
+const concreteTex = texConcrete();
+const bookTex = texBooks();
+
+const matCarpet   = new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.96 });
+const matConcrete = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.92 });
+const matPlaster  = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95 });
+const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.7, metalness: 0.25 });
+const matRail     = new THREE.MeshStandardMaterial({ color: 0x77402e, roughness: 0.58, metalness: 0.45 });
+const matFixture  = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, emissive: 0xfff3da, emissiveIntensity: 1.5, roughness: 0.4 });
+const matClock    = new THREE.MeshStandardMaterial({ map: texClock(), roughness: 0.55 });
+const matReadout  = new THREE.MeshStandardMaterial({ map: texReadout(), emissive: 0xff4136, emissiveIntensity: 0.55, emissiveMap: texReadout(), roughness: 0.5 });
+const matSlotInk  = new THREE.MeshLambertMaterial({ color: 0x070707 });
+// signs read like speed-limit signage: a reflective sheeting background
+// that catches the fluorescents and glows faintly
+const matSign = new THREE.MeshStandardMaterial({ map: texSign(), roughness: 0.3, metalness: 0.15, emissive: 0x3c3a34, emissiveIntensity: 0.55 });
+const matKiosk    = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.45, metalness: 0.5 });
+const matKioskSign = new THREE.MeshStandardMaterial({ map: texKioskSign(), emissive: 0x7dff9c, emissiveIntensity: 0.35, emissiveMap: texKioskSign(), roughness: 0.5 });
+const matExit     = new THREE.MeshStandardMaterial({ color: 0x04180c, emissive: 0x53ff9c, emissiveIntensity: 0.9, emissiveMap: texExit(), roughness: 0.6 });
+// plain housing for the sides that are not looking into the room
+const matExitBlank = new THREE.MeshStandardMaterial({ color: 0x04180c, roughness: 0.6 });
+const matMattress = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.92 });
+const matPaper = new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.95 });
+const matSoap = new THREE.MeshStandardMaterial({ color: 0xcfe0da, roughness: 0.4 });
+const matPillow   = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.95 });
+const matMirror   = new THREE.MeshStandardMaterial({ color: 0xa8b8c4, roughness: 0.25, metalness: 0.6, emissive: 0x1a2228, emissiveIntensity: 0.6 });
+// chamber ceiling: reads as dimly lit plaster while the lights are on,
+// goes dark at night like the rest of the chamber
+const matRoomCeil = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, emissive: 0x7a746a, emissiveIntensity: 0.55 });
+const matSmock    = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.94 });
+const matBlanket  = new THREE.MeshStandardMaterial({ color: 0x6d6a5e, roughness: 0.95 });
+const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness: 0.92 });
+const matSkin     = new THREE.MeshStandardMaterial({ color: 0xb28f6f, roughness: 0.8 });
+const matFloorBook = new THREE.MeshStandardMaterial({ color: 0x9a7248, roughness: 0.7 });
+
+// Book-faced boxes: front face material differs per wing.
+function booksMat(frontIndex) {
+  const mk = (t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.82 });
+  const tex = [mk(bookTex), mk(bookTex)];
+  return tex.map((bookMat) => [
+    matWoodDark, matWoodDark, matWoodDark, matWoodDark,
+    frontIndex === 4 ? bookMat : matWoodDark,
+    frontIndex === 5 ? bookMat : matWoodDark,
+  ]);
+}
+const booksMatsA = booksMat(4);   // wing A shelves face +z (corridor side)
+const booksMatsB = booksMat(5);   // wing B shelves face -z
+
+/* ------------------------------------------------------------ instancing kit */
+
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const dummy = new THREE.Object3D();
+
+class BoxBatch {
+  constructor(material, capacity) {
+    this.mesh = new THREE.InstancedMesh(unitBox, material, capacity);
+    this.mesh.count = 0;
+    this.capacity = capacity;
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+  add(x, y, z, sx, sy, sz, ry = 0, color = null) {
+    if (this.mesh.count >= this.capacity) return;
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    this.mesh.setMatrixAt(this.mesh.count, dummy.matrix);
+    if (color) this.mesh.setColorAt(this.mesh.count, color);
+    this.mesh.count++;
+  }
+  finish() {
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/* ------------------------------------------------------------------- geometry */
+
+// A floor/ceiling slab (or carpet layer) split into boxes around every
+// stairwell opening, so the stair flights pass through instead of vanishing
+// into solid concrete. The stairwells stand in the shelf walls between the
+// bed chambers — two bays wide, midway between the chamber breaks — so each
+// opening is the rectangle where a stairwell pocket cuts into the wall.
+const STAIR_XS = [-630, -450, -270, -90, 90, 270, 450, 630];
+const STAIR_HW = BAY_W;   // opening half-width: two bays = 3.6 m
+// Each pocket is a U-shaped stair in plan: a hall-level landing between the
+// doorway and the steps, then two straight parallel flights abutting each
+// other and running away from the hall — the left bay diving a half storey,
+// the right bay climbing a half storey — meeting at a landing set back at
+// mid-height between the floors, with an up flight and a down flight leaving
+// it. The flights are thin treads on a smooth sloping soffit, open
+// underneath like the reference sketch, so the slab carries one wide opening
+// from the hall landing to the mid landing and no floor under either flight.
+function stairZ(w) {
+  return w === WING_A ? (z) => z : (z) => CHASM_W - z;
+}
+function holedSlab(batch, yC, zc, sx, sy, sz, w) {
+  const mz = stairZ(w);
+  const ha = mz(-10.45), hb = mz(-3.6);
+  const hz0 = Math.min(ha, hb), hz1 = Math.max(ha, hb);
+  const xh = sx / 2, z0 = zc - sz / 2, z1 = zc + sz / 2;
+  const xb = [-xh];
+  // cut the opening 0.1 m wider than the pocket walls' inner faces so the
+  // slab edges bury inside the wall thickness: cut flush at +/-1.8 left the
+  // slab sides coplanar with the plaster and z-fought into stripe bands at
+  // every floor level (they read as "hallway floor" extensions)
+  for (const m of STAIR_XS) xb.push(m - STAIR_HW - 0.1, m + STAIR_HW + 0.1);
+  xb.push(xh);
+  for (let i = 0; i < xb.length - 1; i++) {
+    const a = xb[i], b = xb[i + 1];
+    if (b - a <= 0) continue;
+    const mid = (a + b) / 2;
+    const hole = STAIR_XS.some((m) => Math.abs(mid - m) < STAIR_HW);
+    if (hole) {
+      // leave the stairwell band open: slab only behind it (the flights start
+      // flush at the hall edge, so there is no landing strip in front)
+      if (hz0 - z0 > 0.01) batch.add((a + b) / 2, yC, (z0 + hz0) / 2, b - a, sy, hz0 - z0);
+      batch.add((a + b) / 2, yC, (hz1 + z1) / 2, b - a, sy, z1 - hz1);
+    } else {
+      batch.add((a + b) / 2, yC, (z0 + z1) / 2, b - a, sy, sz);
+    }
+  }
+}
+
+// --- floor slabs, carpets, back walls, end walls, clerestory -------------
+{
+  const slabs = new BoxBatch(matConcrete, LEVELS.length * 60 + 8);
+  const carpets = new BoxBatch(matCarpet, LEVELS.length * 52 + 8);
+  const backs = new BoxBatch(matConcrete, 2 * LEVELS.length + 4);
+  const ends = new BoxBatch(matConcrete, LEVELS.length * 4);
+  const clefs = new BoxBatch(matPlaster, LEVELS.length * 2 * (STAIR_XS.length + 1) + 8);
+  for (const L of LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (const w of [WING_A, WING_B]) {
+      const zc = (w.back + w.front) / 2;
+      // slab: floor of this level AND ceiling of the one below. Both carry a
+      // stairwell opening at each end of the wing (see the stair towers).
+      holedSlab(slabs, y0 - 0.25, zc, CORRIDOR_LEN + 1.2, 0.5, WING_DEPTH + 1.2, w);
+      // carpets, back walls and clerestory on every storey: the wraparound
+      // keeps the player within the detailed band, but a no-clip flight over
+      // a facade corridor should still find a floored, walled hall
+      holedSlab(carpets, y0 + 0.012, zc, CORRIDOR_LEN, 0.02, WING_DEPTH - 0.2, w);
+      backs.add(0, y0 + 2.25, w.back - 0.3, CORRIDOR_LEN + 1.2, 4.5, 0.6);
+      // clerestory band above the shelves (hides the space behind stacks),
+      // broken at each stairwell so the shaft stays open
+      const cz = w.shelf + (w === WING_A ? 0.07 : -0.07);
+      let cx0 = -CORRIDOR_LEN / 2;
+      for (const m of STAIR_XS) {
+        if (m - STAIR_HW > cx0) clefs.add((cx0 + m - STAIR_HW) / 2, y0 + (SHELF_H + FLOOR_H) / 2, cz, m - STAIR_HW - cx0, FLOOR_H - SHELF_H, 0.34);
+        cx0 = m + STAIR_HW;
+      }
+      if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, y0 + (SHELF_H + FLOOR_H) / 2, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
+    }
+  }
+  // roof slab over the top level (far above the fog line: the facade storeys
+  // below it carry the stack of floors across the chasm)
+  for (const w of [WING_A, WING_B]) {
+    slabs.add(0, ROOF_Y - 0.25, (w.back + w.front) / 2, CORRIDOR_LEN + 1.2, 0.5, WING_DEPTH + 1.2);
+  }
+  for (const L of LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (const w of [WING_A, WING_B]) {
+      const zc = (w.back + w.front) / 2;
+      ends.add(-CORRIDOR_LEN / 2 - 0.3, y0 + 2.25, zc, 0.6, 4.5, WING_DEPTH + 1.2);
+      ends.add(CORRIDOR_LEN / 2 + 0.3, y0 + 2.25, zc, 0.6, 4.5, WING_DEPTH + 1.2);
+    }
+  }
+  // --- stairwells in the shelf walls ---------------------------------------
+  // The story moves its people between floors through stairwells, and the
+  // hall never ends, so the stairs stand at regular intervals along it:
+  // between two bed chambers the wall gives up two bays of books to a
+  // pocket, entered through a doorway perpendicular to the hall like the
+  // chambers'. In the pocket one flight climbs a full storey and one dives
+  // a full storey, with a clear lane between them for travelling up and down.
+  // The pocket wall boxes are recorded here and registered as colliders
+  // below once COLLIDERS exists: BoxBatch is visual-only, so without this
+  // the stairwell walls could be walked through with no-clip off.
+  {
+    const steps = new THREE.InstancedMesh(unitBox, matConcrete, LEVELS.length * STAIR_XS.length * 2 * (4 * 10));
+    steps.frustumCulled = false;
+    // soffits share the treads' concrete material so the underside and the
+    // sloping flanks read as the same solid mass as the steps themselves.
+    // The plate is narrower than the treads (1.70 vs 1.74) so its side
+    // faces sit recessed inside the tread sides instead of lying coplanar
+    // with them — coplanar faces z-flickered into hatched streak bands
+    // across the flanks whenever the player moved. The tread sides
+    // themselves form the stepped side mass: one box per step touching
+    // the next at an edge, so no two side faces are ever coplanar.
+    const soffits = new THREE.InstancedMesh(unitBox, matConcrete, LEVELS.length * STAIR_XS.length * 2 * 2);
+    soffits.frustumCulled = false;
+    let fi = 0;
+    const walls = new BoxBatch(matPlaster, LEVELS.length * STAIR_XS.length * 2 * 4);
+    const landings = new BoxBatch(matConcrete, LEVELS.length * STAIR_XS.length * 2);
+    let si = 0;
+    for (const L of DETAIL_LEVELS) {
+      const y0 = L * FLOOR_H;
+      for (const w of [WING_A, WING_B]) {
+        const mz = stairZ(w);
+        // Side walls stop 0.42 m short of the shelf front (mz(-4.02)): ending
+        // them flush at -3.60 put their faces coplanar with the book boxes'
+        // front faces, and the overlap z-flickered at the doorway corners.
+        // Interpenetrating the books instead of sharing a plane is invisible.
+        const zLo = Math.min(mz(-10.4), mz(-4.02));
+        const zHi = Math.max(mz(-10.4), mz(-4.02));
+        const zc = (zLo + zHi) / 2, zd = zHi - zLo;
+        for (const m of STAIR_XS) {
+          // pocket sides and back, full floor height so stacked segments
+          // butt flush (a 0.5 m seam slot read as a streaky band at grazing
+          // angles)
+          walls.add(m - 1.9, y0 + FLOOR_H / 2, zc, 0.2, FLOOR_H, zd);
+          walls.add(m + 1.9, y0 + FLOOR_H / 2, zc, 0.2, FLOOR_H, zd);
+          walls.add(m, y0 + FLOOR_H / 2, mz(-10.5), 4.0, FLOOR_H, 0.2);
+          POCKET_WALL_BOXES.push(
+            { minX: m - 2.0, minY: y0, minZ: zLo, maxX: m - 1.8, maxY: y0 + FLOOR_H, maxZ: zHi },
+            { minX: m + 1.8, minY: y0, minZ: zLo, maxX: m + 2.0, maxY: y0 + FLOOR_H, maxZ: zHi },
+            { minX: m - 2.0, minY: y0, minZ: Math.min(mz(-10.5) - 0.1, mz(-10.5) + 0.1), maxX: m + 2.0, maxY: y0 + FLOOR_H, maxZ: Math.max(mz(-10.5) - 0.1, mz(-10.5) + 0.1) });
+          // down flight, left half: ten thin treads diving away from the hall.
+          // Treads/soffits keep a 1 cm clearance from the pocket walls
+          // (1.82 wide at +/-0.88 -> sides at 1.79): any contact with the
+          // wall inner face leaves an intersection crease across the
+          // plaster where the sloping mass exits the wall; a small gap
+          // keeps the wall faces perfectly smooth.
+          // Treads are 0.25 m boxes: the full riser height, so from above
+          // each tread shows a real step face and a tread bottom lands
+          // exactly on the next tread's top, leaving no open wedge under
+          // any tread back and nothing to protrude below the soffit plate.
+          // Each tread is a 0.25 m box with a matching fill box directly
+          // beneath it, same width and depth: the fill continues each
+          // tread end downward so the side of the flight is one
+          // continuous stepped plane flush with the tread ends - the top
+          // keeps a full unchipped rectangle (no recessed slot along its
+          // ends), nothing pokes past the side plane (no tabs), and no
+          // proud stringer wing sticks out either. The fill reaches 0.85
+          // below the nosing, i.e. INTO the soffit plate (whose top edge
+          // runs 0.55-0.80 below the nosing): it butts the plate slab and
+          // is buried in it, so no see-through slit can open between the
+          // stepped side and the plate along the whole run. Adjacent
+          // boxes tile face-to-face without overlapping, so no z-fighting.
+          for (let i = 0; i < 10; i++) {
+            const top = y0 - (FLOOR_H / 2) * (i + 1) / 10;
+            // 1.74 wide so the tread ends stop 1 cm short of the other
+            // lane's inner face: wider treads poked into the central gap
+            // and read as tabs from side vantages
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1.74, 0.25, 0.34);
+            dummy.position.set(m - 0.88, top - 0.125, mz(-3.77 - i * 0.34));
+            dummy.updateMatrix();
+            steps.setMatrixAt(si++, dummy.matrix);
+            dummy.position.set(m - 0.88, top - 0.675, mz(-3.77 - i * 0.34));
+            dummy.scale.set(1.74, 0.85, 0.34);
+            dummy.updateMatrix();
+            steps.setMatrixAt(si++, dummy.matrix);
+          }
+          // up flight, right half: ten treads climbing away from the hall
+          for (let i = 0; i < 10; i++) {
+            const top = y0 + (FLOOR_H / 2) * (i + 1) / 10;
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1.74, 0.25, 0.34);
+            dummy.position.set(m + 0.88, top - 0.125, mz(-3.77 - i * 0.34));
+            dummy.updateMatrix();
+            steps.setMatrixAt(si++, dummy.matrix);
+            dummy.position.set(m + 0.88, top - 0.675, mz(-3.77 - i * 0.34));
+            dummy.scale.set(1.74, 0.85, 0.34);
+            dummy.updateMatrix();
+            steps.setMatrixAt(si++, dummy.matrix);
+          }
+          // smooth sloping soffits under both flights, like the reference
+          // sketch: one straight plate per flight instead of stepped masses.
+          // Its underside is the flat soffit seen from below; its top sits
+          // 0.55 under the nosing line so it clears the 0.5-deep stepped
+          // tread ends. Both plates run from the hall opening edge (buried
+          // in the slab) to z=-7.05, where the tip hides inside the landing.
+          const dzRun = w === WING_A ? -3.4 : 3.4;
+          for (const lane of [[m - 0.88, -FLOOR_H / 2], [m + 0.88, FLOOR_H / 2]]) {
+            const down = lane[1] < 0;
+            // Plate top dropped 0.55 below the nosing line: the stepped
+            // tread ends reach 0.5 down, so the plate clears them by 5 cm
+            // everywhere and its sides (recessed inside the tread ends)
+            // never touch or poke past the stepped side face - no tabs,
+            // no wings, no coplanar faces. Underside stays one flat plane.
+            // Both lanes carry the plate top 0.575 under their own nosing
+            // line (measured on the down lane: constant 0.575, parallel to
+            // the nosing). The up lane's old -0.4695 put its plate top
+            // ABOVE the nosing line, so the right flight's plate sat proud
+            // of the left flight's and the two staircases read differently.
+            dummy.position.set(lane[0], y0 + lane[1] / 2 + (down ? -1.006 : -0.7225), mz(-5.325));
+            dummy.rotation.set(Math.atan2(-lane[1], dzRun), 0, 0);
+            // 1.70 wide: recessed 2 cm inside the tread ends so no plate
+            // edge can glint through the V-gap between the flights.
+            dummy.scale.set(1.7, 0.465, 3.45);
+            dummy.updateMatrix();
+            soffits.setMatrixAt(fi++, dummy.matrix);
+          }
+          // mid-tier landing at the far end of the pocket, flush with the
+          // down flight's last tread: the flights terminate onto it instead
+          // of ending in mid-air, and it replaces the old hall-level strip
+          // that used to sit behind the stair opening
+          // Front edge at z=-7.00, exactly where the last treads of both
+          // flights end, so each flight terminates flush onto it; deeper in
+          // y so it also closes the shaft and hides the soffit tips.
+          landings.add(m, y0 - FLOOR_H / 2 - 0.4, mz(-8.70), 3.64, 0.8, 3.40);
+        }
+      }
+    }
+    // Endless upward: a black cap flush under the roof closes each top-level
+    // pocket, so standing in a stairwell the shaft reads as continuing into
+    // darkness instead of ending at a lit ceiling slab.
+    const voids = new BoxBatch(new THREE.MeshBasicMaterial({ color: 0x000000 }), STAIR_XS.length * 2);
+    for (const w of [WING_A, WING_B]) {
+      const mz = stairZ(w);
+      const zLo = Math.min(mz(-10.4), mz(-3.6));
+      const zd = Math.abs(mz(-10.4) - mz(-3.6));
+      for (const m of STAIR_XS) {
+        voids.add(m, DETAIL_ROOF_Y - 0.55, (zLo + (zLo + zd)) / 2, 3.8, 0.8, zd);
+      }
+    }
+    voids.finish();
+    scene.add(voids.mesh);
+    // Black shaft liners for the extension storeys: double-sided unlit walls
+    // inside the pockets above the top storey and below the bottom one (the
+    // flights climb and dive into them). The vertical wraparound in
+    // updatePlayer recycles the player through these liners, so the shift
+    // happens with nothing but black on both sides and never shows.
+    {
+      const liners = new BoxBatch(new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), STAIR_XS.length * 2 * 7);
+      for (const w of [WING_A, WING_B]) {
+        const mz = stairZ(w);
+        const zLo = Math.min(mz(-10.4), mz(-3.6));
+        const zd = Math.abs(mz(-10.4) - mz(-3.6));
+        const zc = zLo + zd / 2;
+        for (const m of STAIR_XS) {
+          // top liner spans 40.5..60.5, bottom liner -60.5..-40.5: they enclose
+          // the whole top and bottom pockets (flights, landings included) so
+          // the shaft reads as one column of darkness
+          // just inside the plaster faces (0.15 proud of the pocket walls)
+          // so the black actually covers the shaft instead of hiding behind it
+          for (const yc of [50.5, -50.5]) {
+            liners.add(m - 1.75, yc, zc, 0.15, 20, zd);
+            liners.add(m + 1.75, yc, zc, 0.15, 20, zd);
+            liners.add(m, yc, mz(-10.4), 3.5, 20, 0.15);
+          }
+          liners.add(m, -60.1, zc, 3.9, 0.8, zd); // floor of the lower shaft
+        }
+      }
+      liners.finish();
+      scene.add(liners.mesh);
+    }
+    steps.count = si;
+    steps.instanceMatrix.needsUpdate = true;
+    steps.userData.look = 'wall';
+    soffits.count = fi;
+    soffits.instanceMatrix.needsUpdate = true;
+    soffits.userData.look = 'wall';
+    scene.add(soffits);
+    walls.finish();
+    walls.mesh.userData.look = 'wall';
+    landings.finish();
+    landings.mesh.userData.look = 'wall';
+    scene.add(steps);
+    scene.add(landings.mesh);
+  }
+  // dark backing behind the shelf rows so the seams between bays read as a
+  // solid wall instead of the void (the story describes only one row here)
+  const shelfBacks = new BoxBatch(matShelfBack, 2 * LEVELS.length * (BREAKS.length + STAIR_XS.length + 2));
+  for (const L of LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (const w of [WING_A, WING_B]) {
+      const zb = w.shelf + (w === WING_A ? -0.31 : 0.31);
+      const half = CORRIDOR_LEN / 2;
+      // gaps in the backing where chambers and stairwell pockets cut the wall
+      const holes = [];
+      // chamber holes end 0.15 m inside the chamber wall thickness: ending
+      // them at the wall inner face put the backing's side face coplanar
+      // with that face, z-flickering as a thin band at every doorway corner
+      for (const b of BREAKS) holes.push([b - PANEL_HALF - 0.15, b + PANEL_HALF + 0.15]);
+      // stairwell holes end 0.15 m inside the pocket wall thickness, same
+      // reason as the chamber holes above: flush side faces z-flickered
+      for (const m of STAIR_XS) holes.push([m - STAIR_HW - 0.15, m + STAIR_HW + 0.15]);
+      holes.sort((p, q) => p[0] - q[0]);
+      let x0 = -half;
+      for (const [a, b] of holes) {
+        if (a > x0) shelfBacks.add((x0 + a) / 2, y0 + SHELF_H / 2, zb, a - x0, SHELF_H, 0.08);
+        x0 = b;
+      }
+      if (half > x0) shelfBacks.add((x0 + half) / 2, y0 + SHELF_H / 2, zb, half - x0, SHELF_H, 0.08);
+    }
+  }
+  slabs.finish(); carpets.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
+  slabs.mesh.userData.look = 'slab';
+  carpets.mesh.userData.look = 'floor';
+  backs.mesh.userData.look = 'wall';
+  ends.mesh.userData.look = 'wall';
+  clefs.mesh.userData.look = 'wall';
+  shelfBacks.mesh.userData.look = 'wall';
+}
+
+// --- walls of books --------------------------------------------------------
+// Every volume identical: light brown calfskin with gilded edges.
+{
+  const capPerWing = N_BAYS * LEVELS.length + 64;
+  const batchesA = [new BoxBatch(booksMatsA[0], capPerWing), new BoxBatch(booksMatsA[1], capPerWing)];
+  const batchesB = [new BoxBatch(booksMatsB[0], capPerWing), new BoxBatch(booksMatsB[1], capPerWing)];
+  const tint = new THREE.Color();
+  for (const L of LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (let i = 0; i < N_BAYS; i++) {
+      const cx = bayX(i);
+      const v = i % 2;
+      // deterministic per-bay tints, periodic over the 100 bays between wraps
+      // (a sequential rand() would drift in phase and pop at the seam)
+      const hsh = (n) => { const t = Math.sin(n * 127.1 + 311.7) * 43758.5453; return t - Math.floor(t); };
+      const p = i % 100;
+      const shade = 0.82 + 0.3 * hsh(p);
+      tint.setRGB(shade, shade * (0.97 + 0.06 * hsh(p + 50)), shade * (0.92 + 0.08 * hsh(p + 99)));
+      // breaks in the shelves at each break point, on every floor and BOTH
+      // blocks: the chamber doorways line up across the chasm
+      let blocked = false;
+      for (const bx of BREAKS) if (Math.abs(cx - bx) < PANEL_HALF + BAY_W / 2 - 0.01) { blocked = true; break; }
+      // the two bays where a stairwell pocket cuts the wall: no books on
+      // any floor, the pocket runs through all of them
+      if (!blocked) {
+        for (const m of STAIR_XS) if (Math.abs(cx - m) < BAY_W - 0.01) { blocked = true; break; }
+      }
+      if (!blocked) {
+        batchesA[v].add(cx, y0 + SHELF_H / 2, WING_A.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0, tint);
+        batchesB[v].add(cx, y0 + SHELF_H / 2, WING_B.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0, tint);
+      }
+    }
+  }
+  batchesA.forEach((b) => b.finish());
+  batchesB.forEach((b) => b.finish());
+  for (const b of batchesA.concat(batchesB)) b.mesh.userData.look = 'books';
+
+  // shelf uprights dividing the bays (near floors, where they can be seen);
+  // both wings get them so every shelf wall reads as a bookcase
+  const uprights = new BoxBatch(matWoodDark, 6 * (N_BAYS + 1) + 16);
+  for (const L of [-1, 0, 1]) {
+    const y0 = L * FLOOR_H;
+    for (let i = 0; i <= N_BAYS; i++) {
+      const cx = -N_BAYS * BAY_W / 2 + i * BAY_W;
+      let blocked = false;
+      for (const bx of BREAKS) if (Math.abs(cx - bx) < PANEL_HALF - 0.05) { blocked = true; break; }
+      for (const m of STAIR_XS) if (Math.abs(cx - m) < 0.05) { blocked = true; break; }
+      if (!blocked) {
+        uprights.add(cx, y0 + SHELF_H / 2, WING_A.shelf, 0.09, SHELF_H, 0.56);
+        uprights.add(cx, y0 + SHELF_H / 2, WING_B.shelf, 0.09, SHELF_H, 0.56);
+      }
+    }
+  }
+  uprights.finish();
+  uprights.mesh.userData.look = 'books';
+}
+
+// --- the railing: soft brownish-red pipe, zoo-fence style -------------------
+{
+  const railGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
+  railGeo.rotateZ(Math.PI / 2);                    // lie along x
+  // open-ended: the caps are buried in the rail and the slab, and dropping
+  // them halves the post cost on 145 storeys
+  const postGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+  for (const w of [WING_A, WING_B]) {
+    const rails = new THREE.InstancedMesh(railGeo, matRail, LEVELS.length * 3);
+    const posts = new THREE.InstancedMesh(postGeo, matRail, LEVELS.length * (Math.floor(CORRIDOR_LEN / 2) + 1));
+    rails.frustumCulled = false; posts.frustumCulled = false;
+    let ri = 0, pi = 0;
+    for (const L of LEVELS) {
+      const y0 = L * FLOOR_H;
+      for (const [h, r] of [[RAIL_H, 0.06], [0.7, 0.045], [0.22, 0.04]]) {
+        dummy.position.set(0, y0 + h, w.rail);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(CORRIDOR_LEN, r, r);
+        dummy.updateMatrix();
+        rails.setMatrixAt(ri++, dummy.matrix);
+      }
+      // facade-only storeys are seen across the chasm in fog: 4 m post
+      // spacing is indistinguishable there and halves their triangle cost
+      const sp = (L >= DETAIL_MIN && L <= DETAIL_MAX) ? 2 : 4;
+      const n = Math.floor(CORRIDOR_LEN / sp);
+      for (let i = 0; i <= n; i++) {
+        dummy.position.set(-CORRIDOR_LEN / 2 + i * sp, y0 + RAIL_H / 2, w.rail);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.05, RAIL_H, 0.05);
+        dummy.updateMatrix();
+        posts.setMatrixAt(pi++, dummy.matrix);
+      }
+    }
+    rails.count = ri; posts.count = pi;
+    rails.instanceMatrix.needsUpdate = true; posts.instanceMatrix.needsUpdate = true;
+    rails.userData.look = 'railing'; posts.userData.look = 'railing';
+  scene.add(rails); scene.add(posts);
+  }
+}
+
+// --- ceiling light fixtures (they go out at 10 p.m.) ------------------------
+{
+  const fixtures = new BoxBatch(matFixture, 2 * LEVELS.length * Math.ceil(CORRIDOR_LEN / 6) + 16);
+  for (const w of [WING_A, WING_B]) {
+    for (const L of LEVELS) {
+      const y0 = L * FLOOR_H;
+      // 6 m spacing divides the 180 m wraparound period, so the fixture line
+      // keeps its phase across the seam (7 m would shift by 5 m at the jump)
+      for (let x = -CORRIDOR_LEN / 2 + 3.5; x < CORRIDOR_LEN / 2; x += 6) {
+        fixtures.add(x, y0 + 4.42, w.lightZ, 1.2, 0.06, 0.3);
+      }
+    }
+  }
+  fixtures.finish();
+  fixtures.mesh.userData.look = 'light';
+}
+
+// --- the breaks: clocks, signs, kiosks, bed chambers ------------------------
+// The story repeats the breaks on every floor, identical on each: a clock
+// with digital readout, a rules sign with the story slot, a food kiosk by
+// the railing, and an open chamber with seven beds, a fountain and a
+// bathroom. Fixture geometry for all storeys is collected into per-material
+// records and baked into instanced meshes / one plaster batch, so 17 floors
+// of chambers stay cheap to draw.
+const exitGlowLights = [];
+{
+  const zdA = Math.abs((WING_A.shelf - 0.24) - (-10.7));   // chamber depth, both sides
+  const inst = new Map();
+  function addIM(key, look, geo, mat, x, y, z, o = {}) {
+    let e = inst.get(key);
+    if (!e) inst.set(key, e = { look, geo, mat, list: [] });
+    e.list.push([x, y, z, o.rx || 0, o.ry || 0, o.rz || 0,
+      o.sx ?? 1, o.sy ?? 1, o.sz ?? 1]);
+  }
+
+  const panels = new BoxBatch(matPlaster, LEVELS.length * BREAKS.length * 2);
+  const signGeo = new THREE.PlaneGeometry(2.2, 2.475);
+  const rimGeo = new THREE.CylinderGeometry(1, 1, 0.09, 24);
+  rimGeo.rotateX(Math.PI / 2);                       // axis along z
+  const faceGeo = new THREE.CircleGeometry(0.98, 24);
+  const readGeo = new THREE.PlaneGeometry(0.6, 0.22);
+  const kioskSignGeo = new THREE.PlaneGeometry(0.62, 0.24);
+  const exitFaceGeo = new THREE.PlaneGeometry(0.55, 0.2);
+  const basinGeo = new THREE.CylinderGeometry(0.19, 0.15, 0.09, 14);
+  const sinkGeo = new THREE.CylinderGeometry(0.22, 0.18, 0.1, 14);
+  const headGeo = new THREE.CylinderGeometry(0.09, 0.07, 0.05, 12);
+  const tpGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.11, 12);
+  const bottleGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.18, 12);
+  const stemGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.07, 8);
+  const roomFloorGeo = new THREE.PlaneGeometry(7, zdA);
+  const roomCeilGeo = new THREE.PlaneGeometry(7, zdA);
+
+  for (const L of LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (const bx of BREAKS) {
+      for (const side of [1, -1]) {
+        const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
+        const rym = (a) => (side > 0 ? a : Math.PI - a);
+        const ryS = side > 0 ? 0 : Math.PI;
+
+        // solid panel closing each break, flush with the shelf wall: the
+        // fixtures mount on it and the chamber entrance is an opening at its
+        // right end
+        panels.add(bx + (DOOR_IN0 - PANEL_HALF) / 2, y0 + 1.65,
+          side > 0 ? WING_A.shelf : WING_B.shelf, PANEL_HALF + DOOR_IN0, 3.3, 0.48);
+
+        // clock: dark rim plus circular face toward the corridor, mirrored on
+        // the opposite block
+        addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.28);
+        addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.33);
+        addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.28, { ry: Math.PI });
+        addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.33, { ry: Math.PI });
+
+        // digital readout on a small dark plate under the clock face
+        const zr = side > 0 ? WING_A.shelf + 0.27 : WING_B.shelf - 0.27;
+        addIM('readbox', 'clock', unitBox, matWoodDark, bx - 2.35, y0 + 0.95, zr, { ry: ryS, sx: 0.66, sy: 0.26, sz: 0.06 });
+        addIM('readface', 'clock', readGeo, matReadout, bx - 2.35, y0 + 0.95, zr + side * 0.035, { ry: ryS });
+
+        // the rules sign next to the clock, identical on every break
+        addIM('rules', 'rules', signGeo, matSign, bx + 0.35, y0 + 1.95,
+          side > 0 ? WING_A.shelf + 0.25 : WING_B.shelf - 0.25, { ry: ryS });
+
+        // the slot below each sign: dark opening in a small wooden frame
+        addIM('slotframe', 'slot', unitBox, matWoodDark, bx + 0.35, y0 + 0.5, zr, { sx: 0.46, sy: 0.18, sz: 0.06 });
+        addIM('slotink', 'slot', unitBox, matSlotInk, bx + 0.35, y0 + 0.5, zr + side * 0.012, { sx: 0.34, sy: 0.05, sz: 0.04 });
+
+        // exit sign over each doorway, hung from the room ceiling on two rods;
+        // only the face looking into the room carries the EXIT letters
+        const ze = side > 0 ? WING_A.shelf - 0.35 : WING_B.shelf + 0.35;
+        addIM('exit', 'exit', unitBox, matExitBlank, bx + 2.55, y0 + 3.05, ze, { sx: 0.55, sy: 0.2, sz: 0.07 });
+        const zf = side > 0 ? ze - 0.04 : ze + 0.04;
+        addIM('exitface', 'exit', exitFaceGeo, matExit, bx + 2.55, y0 + 3.05, zf, { ry: side > 0 ? Math.PI : 0 });
+        for (const dx of [-0.2, 0.2])
+          addIM('rod', 'exit', unitBox, matRail, bx + 2.55 + dx, y0 + 3.225, ze, { sx: 0.035, sy: 0.16, sz: 0.035 });
+
+        // food kiosk near the railing, in front of the clock
+        addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 0.58, mir(-0.95), { sx: 0.8, sy: 1.16, sz: 0.5 });
+        addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.19, mir(-0.95), { sx: 0.9, sy: 0.06, sz: 0.6 });
+        addIM('kioskslot', 'kiosk', unitBox, matWoodDark, bx - 2.35, y0 + 0.82, mir(-1.21), { sx: 0.5, sy: 0.3, sz: 0.02 });
+        addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.31, mir(-1.1), { sx: 0.05, sy: 0.25, sz: 0.05 });
+        addIM('ksign', 'kiosk', kioskSignGeo, matKioskSign, bx - 2.35, y0 + 1.52, mir(-1.21), { ry: rym(Math.PI) });
+
+        // --- the small chamber: seven neatly made beds, fountain, bathroom ---
+        // Detailed storeys only: across the chasm the far side is seen at a
+        // distance where the rooms read as a closed wall, so the facade-only
+        // storeys above and below skip them entirely.
+        if (L >= DETAIL_MIN && L <= DETAIL_MAX) {
+          const rx = bx, zFront = mir(WING_A.shelf - 0.24), zBack = mir(-10.7);
+          const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, zBack, { sx: 7.2, sy: 3.3, sz: 0.2 });
+          addIM('rfloor', 'chamber', roomFloorGeo, matCarpet, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
+          addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });
+
+          // seven beds: metal frames like the railing, white mattresses
+          for (const [px, pz, ry0] of BED_SPOTS(rx, mir)) {
+            const ry = rym(ry0);
+            addIM('bedframe', 'bed', unitBox, matRail, px, y0 + 0.2, pz, { ry, sx: 0.95, sy: 0.4, sz: 2.0 });
+            addIM('matt', 'bed', unitBox, matMattress, px, y0 + 0.48, pz, { ry, sx: 0.88, sy: 0.16, sz: 1.92 });
+            const hx = px + Math.sin(ry) * -0.7, hz = pz + Math.cos(ry) * -0.7;
+            addIM('pillow', 'bed', unitBox, matPillow, hx, y0 + 0.6, hz, { ry, sx: 0.55, sy: 0.1, sz: 0.32 });
+            addIM('blanket', 'bed', unitBox, matBlanket, px + Math.sin(ry) * 0.35, y0 + 0.6, pz + Math.cos(ry) * 0.35, { ry, sx: 0.92, sy: 0.05, sz: 1.3 });
+            const ox = Math.cos(ry) * 0.47, oz = -Math.sin(ry) * 0.47;
+            for (const s of [1, -1])
+              addIM('blanket', 'bed', unitBox, matBlanket, px + ox * s, y0 + 0.44, pz + oz * s, { ry, sx: 0.04, sy: 0.32, sz: 1.3 });
+            const smYaw = ry + 0.05;
+            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.05, y0 + 0.635, pz + Math.cos(ry) * 0.05, { ry: smYaw, sx: 0.4, sy: 0.05, sz: 0.3 });
+            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.08, y0 + 0.677, pz + Math.cos(ry) * 0.08, { ry: smYaw - 0.09, sx: 0.36, sy: 0.045, sz: 0.27 });
+            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.03, y0 + 0.717, pz + Math.cos(ry) * 0.03, { ry: smYaw + 0.11, sx: 0.3, sy: 0.04, sz: 0.23 });
+          }
+
+          // drinking fountain near the entrance
+          addIM('fountainped', 'fountain', unitBox, matKiosk, rx + 1.3, y0 + 0.5, mir(WING_A.shelf - 0.74), { sx: 0.3, sy: 1.0, sz: 0.3 });
+          addIM('fountainbasin', 'fountain', basinGeo, matKiosk, rx + 1.3, y0 + 1.04, mir(WING_A.shelf - 0.74));
+
+          // --- the attached bathroom: spacious, with a shower, a sink and a
+          // generous full-length mirror on the wall opposite the sink — and, per
+          // the story, no necessities of any kind
+          const bz0 = mir(-8.5), bz1 = mir(-10.7);
+          const bzc = (bz0 + bz1) / 2, bzd = Math.abs(bz1 - bz0);
+          // front wall with the doorway at its left end
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.05, y0 + 1.65, bz0, { sx: 0.1, sy: 3.3, sz: 0.12 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 2.85, y0 + 1.65, bz0, { sx: 1.1, sy: 3.3, sz: 0.12 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.7, y0 + 2.7, bz0, { sx: 1.2, sy: 1.2, sz: 0.12 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.0, y0 + 1.65, bzc, { sx: 0.12, sy: 3.3, sz: bzd });
+          // shower in the far corner: tray, arm and head
+          addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-10.0), { sx: 1.2, sy: 0.12, sz: 1.2 });
+          addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-10.3), { sx: 0.35, sy: 0.05, sz: 0.05 });
+          addIM('bathhead', 'chamber', headGeo, matRail, rx + 3.15, y0 + 2.08, mir(-10.3));
+          // pedestal sink on the left wall, the mirror opposite it on the right
+          addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 1.3, y0 + 0.42, mir(-9.4), { sx: 0.24, sy: 0.84, sz: 0.24 });
+          addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 1.3, y0 + 0.89, mir(-9.4));
+          addIM('mirror', 'mirror', unitBox, matMirror, rx + 3.33, y0 + 1.5, mir(-9.4), { sx: 0.03, sy: 1.7, sz: 1.0 });
+          // the paper goods the story lists: toilet paper, tissue and soap in a
+          // pump bottle (but no toothbrushes or razors)
+          addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 1.12, y0 + 1.15, mir(-9.0), { sx: 0.2, sy: 0.04, sz: 0.4 });
+          addIM('soap', 'door', bottleGeo, matSoap, rx + 1.12, y0 + 1.26, mir(-9.12));
+          addIM('stem', 'door', stemGeo, matKiosk, rx + 1.12, y0 + 1.38, mir(-9.12));
+          addIM('spout', 'door', unitBox, matKiosk, rx + 1.15, y0 + 1.41, mir(-9.12), { sx: 0.08, sy: 0.015, sz: 0.015 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.21, mir(-8.86), { sx: 0.12, sy: 0.07, sz: 0.2 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.27, mir(-8.86), { sx: 0.05, sy: 0.06, sz: 0.09 });
+          const bin = bz0 < CHASM_W / 2 ? -1 : 1;   // which way into the bathroom
+          addIM('doorkiosk', 'door', unitBox, matKiosk, rx + 2.6, y0 + 0.8, bz0 + bin * 0.1, { sx: 0.04, sy: 0.04, sz: 0.1 });
+          addIM('tpr', 'door', tpGeo, matPaper, rx + 2.6, y0 + 0.75, bz0 + bin * 0.13, { rz: Math.PI / 2 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 2.6, y0 + 0.66, bz0 + bin * 0.18, { sx: 0.1, sy: 0.12, sz: 0.01 });
+
+          // the exit sign's greenish glow: a soft green fill low in the chamber
+          // that leaks out through the doorway at night. Only the player's floor
+          // gets the real lights — 238 point lights would melt the frame.
+          // only the breaks a player can actually walk to get real glow lights;
+          // the outer ones stand 240+ m away in fog where nobody will see them
+          if (y0 === 0 && Math.abs(rx) <= 540) {
+            const glow = new THREE.PointLight(0x44ff88, 0.5, 7, 1.8);
+            glow.position.set(rx, 2.4, mir(-5.2));
+            scene.add(glow);
+            exitGlowLights.push(glow);
+          }
+        }
+      }
+    }
+  }
+
+  panels.finish();
+  panels.mesh.userData.look = 'wall';
+  scene.add(panels.mesh);
+
+
+  for (const e of inst.values()) {
+    const im = new THREE.InstancedMesh(e.geo, e.mat, e.list.length);
+    im.frustumCulled = false;
+    im.userData.look = e.look;
+    e.list.forEach((p, i) => {
+      dummy.position.set(p[0], p[1], p[2]);
+      dummy.rotation.set(p[3], p[4], p[5]);
+      dummy.scale.set(p[6], p[7], p[8]);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    scene.add(im);
+  }
+}
+// --- the scattered dead: white smocks, barefoot, in a daze ------------------
+{
+  // Proper human proportions, assembled per person from instanced parts:
+  // head, smock gown torso, arms, and bare legs (standing or sitting).
+  const headGeo  = new THREE.SphereGeometry(0.105, 12, 10);
+  const torsoGeo = new THREE.CylinderGeometry(0.13, 0.21, 0.72, 10);
+  const gownGeo  = new THREE.CylinderGeometry(0.13, 0.20, 0.62, 10);
+  const armGeo   = new THREE.CylinderGeometry(0.045, 0.04, 0.60, 8);
+  const legGeo   = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 8);
+  const thighGeo = new THREE.CylinderGeometry(0.06, 0.065, 0.42, 8);
+  const shinGeo  = new THREE.CylinderGeometry(0.05, 0.055, 0.42, 8);
+
+  const standing = [], sitting = [];
+  // wing A, player's floor
+  for (const x of [-380, -260, -140, -95, 45, 120, 210, 320]) standing.push([x, rr(-2.7, -1.1), 0]);
+  // seated on the floor right behind the railing, legs dangling over the
+  // edge; x positions kept off the railing posts (every 2 m)
+  for (const x of [-299, -119, 61, 179, 401]) sitting.push([x, -0.22, 0, 1]);
+  // wing B, across the chasm
+  for (const x of [-350, -60, 150, 280]) standing.push([x, CHASM_W + rr(1.0, 2.6), 0]);
+  for (const x of [-201, 31, 239]) sitting.push([x, CHASM_W + 0.22, 0, -1]);
+  // a few more on other floors, silhouetted in the distance
+  standing.push([80, -1.8, -2 * FLOOR_H], [-120, CHASM_W + 1.8, 1 * FLOOR_H], [-40, -2.0, 3 * FLOOR_H], [200, CHASM_W + 1.6, -1 * FLOOR_H]);
+
+  // local part offsets from each person's feet origin; seated figures face
+  // +/-z via their yaw, so their limbs stay defined in local +z
+  const STAND_PARTS = [
+    { g: legGeo,   m: matSkin,  p: [-0.085, 0.39, 0] },
+    { g: legGeo,   m: matSkin,  p: [ 0.085, 0.39, 0] },
+    { g: torsoGeo, m: matSmock, p: [ 0, 1.14, 0] },
+    { g: armGeo,   m: matSmock, p: [-0.21, 1.14, 0], rz:  0.10 },
+    { g: armGeo,   m: matSmock, p: [ 0.21, 1.14, 0], rz: -0.10 },
+    { g: headGeo,  m: matSkin,  p: [ 0, 1.60, 0] },
+  ];
+  const SIT_PARTS = [
+    // seated on the floor at the railing: thighs level, shins hanging down
+    // over the edge on the far side of the rail, arms at the sides
+    { g: gownGeo,  m: matSmock, p: [ 0, 0.48, -0.30] },
+    { g: thighGeo, m: matSkin,  p: [-0.085, 0.42, 0.10], rx:  Math.PI / 2 },
+    { g: thighGeo, m: matSkin,  p: [ 0.085, 0.42, 0.10], rx:  Math.PI / 2 },
+    { g: shinGeo,  m: matSkin,  p: [-0.085, 0.24, 0.30] },
+    { g: shinGeo,  m: matSkin,  p: [ 0.085, 0.24, 0.30] },
+    // arms hang at the sides, hidden inside the gown silhouette from every
+    // approach angle, so no stray limbs show against the railing
+    { g: headGeo,  m: matSkin,  p: [ 0, 0.92, -0.30] },
+  ];
+  const tint = new THREE.Color();
+  const personM = new THREE.Matrix4(), partM = new THREE.Matrix4(), worldM = new THREE.Matrix4();
+  const partEuler = new THREE.Euler();
+  function buildCrowd(list, parts) {
+    const ims = parts.map((p) => {
+      const im = new THREE.InstancedMesh(p.g, p.m, list.length);
+      im.frustumCulled = false;
+      im.userData.look = 'dead';
+      return im;
+    });
+    list.forEach(([x, z, y0 = 0, dir], i) => {
+      partEuler.set(0, dir ? (dir > 0 ? 0 : Math.PI) : rr(0, Math.PI * 2), 0);
+      personM.makeRotationFromEuler(partEuler);
+      personM.setPosition(x, y0, z);
+      parts.forEach((p, pi) => {
+        partEuler.set(p.rx || 0, 0, p.rz || 0);
+        partM.makeRotationFromEuler(partEuler);
+        partM.setPosition(p.p[0], p.p[1], p.p[2]);
+        worldM.multiplyMatrices(personM, partM);
+        ims[pi].setMatrixAt(i, worldM);
+      });
+      tint.setHSL(0.12, rr(0.04, 0.1), rr(0.86, 0.95));
+      for (const im of ims) if (im.material === matSmock) im.setColorAt(i, tint);
+    });
+    for (const im of ims) {
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      scene.add(im);
+    }
+  }
+  buildCrowd(standing, STAND_PARTS);
+  buildCrowd(sitting, SIT_PARTS);
+
+  // a few books left on the carpet by the railing (returned nightly)
+  const floorBooks = new BoxBatch(matFloorBook, 24);
+  for (let i = 0; i < 12; i++) {
+    const x = rr(-420, 420), z = rr(-1.1, -0.5);
+    floorBooks.add(x, 0.05, z, 0.26, 0.06, 0.17, rr(0, 3.14));
+    if (rand() < 0.4) floorBooks.add(x + rr(-0.1, 0.1), 0.11, z + rr(-0.05, 0.05), 0.26, 0.06, 0.17, rr(0, 3.14));
+  }
+  for (let i = 0; i < 6; i++) {
+    floorBooks.add(rr(-420, 420), 0.05, CHASM_W + rr(0.5, 1.1), 0.26, 0.06, 0.17, rr(0, 3.14));
+  }
+  floorBooks.finish();
+}
+
+/* ------------------------------------------------------------------- lights */
+
+const hemi = new THREE.HemisphereLight(0xbfc7c9, 0x40382c, 0.9);
+scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xfff0dd, 0.45);
+dir.position.set(0.4, 1, -0.25);
+scene.add(dir);
+
+// The warm corridor light comes from the ceiling fixtures themselves. A pool
+// of real point lights is snapped each frame onto the seven fixture positions
+// nearest the player (the 6 m lattice divides the wrap period, so the snap is
+// phase-locked across the seam). The pools stand still in the world and the
+// viewer simply walks through them — no light welded to the camera.
+const FIX_X0      = -CORRIDOR_LEN / 2 + 3.5;
+const FIX_SPACING = 6;
+const FIX_POOL    = 7;
+let fixtureLightLevel = 45; // intensity while lights are on (0 when out)
+// One pool per wing so both halls stay lit at once and every light stays
+// welded to its fixture: pinned on the 6 m lattice in x and on the corridor
+// centreline in z, only the intensity follows the player (x and storey fades).
+// Nothing the viewer does can drag a pool sideways or fore/aft.
+const fixtureLights = [];
+for (const w of [WING_A, WING_B]) {
+  for (let i = 0; i < FIX_POOL; i++) {
+    const l = new THREE.PointLight(0xfff3da, 0, 16, 1.9);
+    scene.add(l);
+    fixtureLights.push({ light: l, wing: w, slot: i - (FIX_POOL >> 1) });
+  }
+}
+function updateFixtureLights(pos) {
+  const feetY = pos.y - 1.65;
+  const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(feetY / FLOOR_H)));
+  const baseX = FIX_X0 + FIX_SPACING * Math.round((pos.x - FIX_X0) / FIX_SPACING);
+  // Fade between storeys so flying past a mid-height midpoint never snaps the
+  // whole pool to the next floor (|dy| is equal on both sides of the swap).
+  const wy = Math.max(0, 1 - Math.abs(feetY - lvl * FLOOR_H) / 3.5);
+  // Short pool reach: the baked decals carry the distance, the real lights
+  // only need a tight band around the player.
+  const wxFull = 6;
+  for (const f of fixtureLights) {
+    const fx = baseX + f.slot * FIX_SPACING;
+    // Fade the far end of the pool so lattice snapping happens in the fog,
+    // at zero intensity, instead of popping a pool on or off mid-view.
+    const dx = Math.abs(fx - pos.x);
+    const wx = dx <= wxFull ? 1 : Math.max(0, 1 - (dx - wxFull) / 10);
+    f.light.position.set(fx, lvl * FLOOR_H + 4.42, f.wing.lightZ);
+    f.light.intensity = fixtureLightLevel * wx * wy;
+  }
+}
+
+// Baked glow decals (T-demo option 1/3): additive gradient quads hugging the
+// ceiling and the floor under every fixture. They repeat with the 6 m lattice,
+// so a fixture a hundred metres away is lit exactly like one beside the player
+// — the "painted light" answer to a finite real-light pool. Purely cosmetic:
+// it brightens the surfaces it touches, it does not light the shelves.
+function texGlow() {
+  const [c, g] = makeCanvas(128, 128);
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,248,226,0.85)');
+  grad.addColorStop(0.35, 'rgba(255,243,212,0.35)');
+  grad.addColorStop(0.7, 'rgba(255,240,205,0.12)');
+  grad.addColorStop(1, 'rgba(255,236,198,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const matDecal = new THREE.MeshBasicMaterial({
+  map: texGlow(), color: 0xfff3da, transparent: true, opacity: 1,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+});
+matDecal.color.multiplyScalar(1.25);   // brighter additive pools
+// The floor pool reads hotter than the ceiling one: the light floor material
+// catches the same additive quad at full strength, so the floor gets its own
+// softer, dimmer glow — a diffuse wash instead of a circular spotlight.
+function texGlowSoft() {
+  const [c, g] = makeCanvas(128, 128);
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,248,226,0.40)');
+  grad.addColorStop(0.45, 'rgba(255,243,212,0.14)');
+  grad.addColorStop(0.75, 'rgba(255,240,205,0.04)');
+  grad.addColorStop(1, 'rgba(255,236,198,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const matDecalFloor = new THREE.MeshBasicMaterial({
+  map: texGlowSoft(), color: 0xfff3da, transparent: true, opacity: 1,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+});
+// One merged mesh of flat quads — not thin boxes: a box's rim faces would
+// sample the bright centre band of the glow texture and show up as hairline
+// lines across the corridor. Quads stay clear of shelf front and railing.
+const decalMesh = (() => {
+  function buildQuads(s, ys) {
+    const pos = [], uv = [], idx = [];
+    for (const w of [WING_A, WING_B]) {
+      for (const L of LEVELS) {
+        const y0 = L * FLOOR_H;
+        for (let x = -CORRIDOR_LEN / 2 + 3.5; x < CORRIDOR_LEN / 2; x += 6) {
+          for (const y of ys(y0)) {
+            const v = pos.length / 3;
+            pos.push(x - s, y, w.lightZ - s, x + s, y, w.lightZ - s,
+                     x + s, y, w.lightZ + s, x - s, y, w.lightZ + s);
+            uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+            idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+          }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+  const ceilMesh = new THREE.Mesh(
+    buildQuads(1.6, (y0) => [y0 + 4.34]), matDecal);
+  // floor quads a touch wider so the wash spreads before it fades
+  const floorMesh = new THREE.Mesh(
+    buildQuads(1.9, (y0) => [y0 + 0.06]), matDecalFloor);
+  ceilMesh.renderOrder = 2;
+  floorMesh.renderOrder = 2;
+  const grp = new THREE.Group();
+  grp.add(ceilMesh, floorMesh);
+  return grp;
+})();
+scene.add(decalMesh);
+
+/* --------------------------------------------------------------------- dust */
+
+// Motes hang in the world: fly or walk past them, they stay where they were.
+// The field repeats with both wrap periods (180 m in x, 115 m in y) so the
+// seam shifts leave the motes around the player an identical set, and it
+// spans the whole building (corridors + chasm) in every direction. Density
+// matches the old player-locked cloud (~1400 motes in a 60×16 m eye box);
+// the fall is a uniform object offset (invisible, the field is y-periodic)
+// and near-eye motes are culled in the vertex shader, so per-frame JS cost
+// is zero and the count can stay high.
+const DUST_X_PERIOD = WRAP_PERIOD;
+const DUST_PER_COLUMN = 30000;        // motes per 180 × 115 m column
+const DUST_N = DUST_PER_COLUMN * 27;  // 9 x-columns × 3 y-periods
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(DUST_N * 3);
+for (let ix = -4; ix <= 4; ix++) {
+  for (let k = -1; k <= 1; k++) {
+    for (let i = 0; i < DUST_PER_COLUMN; i++) {
+      const o = (((ix + 4) * 3 + (k + 1)) * DUST_PER_COLUMN + i) * 3;
+      dustPos[o] = rr(-90, 90) + ix * DUST_X_PERIOD;
+      dustPos[o + 1] = rr(-WRAP_Y_PERIOD / 2, WRAP_Y_PERIOD / 2) + k * WRAP_Y_PERIOD;
+      dustPos[o + 2] = rr(-14, 31);
+    }
+  }
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+// soft round mote, not a bare square point
+function moteTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const dustMat = new THREE.PointsMaterial({
+  color: 0x8f8471, size: 0.045, map: moteTexture(), transparent: true, opacity: 0.5,
+  sizeAttenuation: true, depthWrite: false,
+});
+// a world-anchored field lets the player drift into a mote, and a point sprite
+// right at the camera renders as a huge square: zero out motes inside 1.6 m
+dustMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace(
+    'gl_PointSize *= ( scale / - mvPosition.z );',
+    'gl_PointSize *= ( scale / - mvPosition.z );\n    if (length(mvPosition.xyz) < 1.6) gl_PointSize = 0.0;'
+  );
+};
+const dust = new THREE.Points(dustGeo, dustMat);
+dust.frustumCulled = false;
+dust.raycast = () => {};              // never intercept the F inspect ray
+scene.add(dust);
+
+/* ------------------------------------------------------------ day / night */
+
+const fogDay = new THREE.Color(0x171310);
+const fogNight = new THREE.Color(0x080a08);
+scene.fog = new THREE.FogExp2(fogDay.getHex(), 0.006);
+scene.background = fogDay.clone();
+
+let lightsOn = true;
+const lightstateEl = document.getElementById('lightstate');
+
+function setLights(on) {
+  lightsOn = on;
+  const fog = scene.fog;
+  if (on) {
+    // lifted ambient: the decals are cosmetic light, so the fill light keeps
+    // the whole hall reading bright
+    hemi.intensity = 1.3; hemi.color.set(0xbfc7c9); hemi.groundColor.set(0x40382c);
+    dir.intensity = 0.62;
+    matFixture.emissiveIntensity = 1.5;
+    matExit.emissiveIntensity = 0.9;
+    matKioskSign.emissiveIntensity = 0.35;
+    fog.color.copy(fogDay); fog.density = 0.006;
+    scene.background.copy(fogDay);
+    lightstateEl.textContent = 'LIGHTS ON — 6:00 A.M.';
+  } else {
+    hemi.intensity = 0.05; hemi.color.set(0x2a3a2e); hemi.groundColor.set(0x0a0c08);
+    dir.intensity = 0.02;
+    matFixture.emissiveIntensity = 0.03;
+    matExit.emissiveIntensity = 2.6;
+    matKioskSign.emissiveIntensity = 0.9;
+    fog.color.copy(fogNight); fog.density = 0.0085;
+    scene.background.copy(fogNight);
+    lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
+  }
+  matRoomCeil.emissiveIntensity = on ? 0.5 : 0.04;
+  for (const g of exitGlowLights) g.intensity = on ? 0.9 : 1.7;
+  applyFixtureMode();
+}
+
+// Single lighting setup (what used to be demo mode 2): short-reach pinned
+// real-light pools for the near field, baked glow decals carrying the
+// distance, lifted ambient fill handled by setLights.
+function applyFixtureMode() {
+  fixtureLightLevel = lightsOn ? 45 : 0;
+  decalMesh.visible = lightsOn;
+}
+applyFixtureMode();
+setLights(true);
+
+/* --------------------------------------------------------- collision boxes */
+// Solid boxes used while no-clip is off: the shelf walls of both wings (with
+// the chamber doorways open on every floor, since the breaks repeat on each
+// storey), the back walls, the railings, the chamber walls and the kiosk
+// bodies. Built from the same constants as the geometry so the two can never
+// drift apart.
+const PLAYER_R = 0.35;
+const COLLIDERS = [];
+function addBox(minX, minY, minZ, maxX, maxY, maxZ) {
+  COLLIDERS.push({ minX, minY, minZ, maxX, maxY, maxZ });
+}
+// stairwell pocket walls (sides and back) recorded during stairwell build
+for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
+{
+  const Y0 = -40, Y1 = 40;
+  // shelf walls, per floor. On the player's floor the breaks stay open as
+  // chamber doorways (door height = shelf height) with a solid lintel band
+  // above; on every other floor the break column is plugged so the solid
+  // book walls cannot be flown through. Bands under the player's floor stop
+  // below the standing body span so they never leak into the doorways.
+  for (const w of [WING_A, WING_B]) {
+    const zA = w.shelf - 0.24, zB = w.shelf + 0.24;
+    for (const L of DETAIL_LEVELS) {
+      const y0 = L * FLOOR_H;
+      // openings through the shelf band: chamber doorways on every floor
+      // (the breaks repeat on each storey), stairwell doorways at every
+      // station on every floor
+      const opens = [];
+      for (const b of BREAKS) opens.push([b + DOOR_IN0, b + DOOR_IN1]);
+      for (const m of STAIR_XS) opens.push([m - STAIR_HW, m + STAIR_HW]);
+      opens.sort((p, q) => p[0] - q[0]);
+      const hi = L === -1 ? -1.7 : y0 + SHELF_H;
+      let x0 = -600;
+      for (const [a, b] of opens) {
+        if (a > x0) addBox(x0, y0 - 0.5, zA, a, hi, zB);
+        x0 = b;
+      }
+      if (600 > x0) addBox(x0, y0 - 0.5, zA, 600, hi, zB);
+      // lintel band above the shelf, solid on every floor but the capped one;
+      // the stair shafts pass through it, so it skips the stairwell columns
+      // or half-level walkers on the flights would hit a wall at the mouth
+      if (L !== -1) {
+        // the band skips the stair shafts and the chamber doorway columns,
+        // or half-level walkers on the flights and visitors at the doorway
+        // would hit a wall at the mouth
+        const skips = [];
+        for (const m of STAIR_XS) skips.push([m - STAIR_HW, m + STAIR_HW]);
+        for (const b of BREAKS) skips.push([b + DOOR_IN0, b + DOOR_IN1]);
+        skips.sort((p, q) => p[0] - q[0]);
+        let lx0 = -600;
+        for (const [a, b] of skips) {
+          if (a > lx0) addBox(lx0, y0 + SHELF_H, zA, a, y0 + FLOOR_H + 0.5, zB);
+          lx0 = b;
+        }
+        if (600 > lx0) addBox(lx0, y0 + SHELF_H, zA, 600, y0 + FLOOR_H + 0.5, zB);
+      }
+    }
+  }
+  // back walls
+  addBox(-600, Y0, WING_A.back - 0.3, 600, Y1, WING_A.back + 0.3);
+  addBox(-600, Y0, WING_B.back - 0.3, 600, Y1, WING_B.back + 0.3);
+  // railings: solid to the ceiling while no-clip is off, so the chasm side
+  // can only be reached by flying with no-clip on
+  // railing stops walkers at hip height; above it you may fly freely
+  // per storey, at the rail's own height: walkers are stopped, but a body
+  // risen above the rail top can cross over it
+  for (const i of DETAIL_LEVELS) {
+    const y0 = i * FLOOR_H;
+    addBox(-600, y0, WING_A.rail - 0.16, 600, y0 + 1.4, WING_A.rail + 0.16);
+    addBox(-600, y0, WING_B.rail - 0.16, 600, y0 + 1.4, WING_B.rail + 0.16);
+  }
+  // chambers and kiosks on every floor, and their mirrors across the chasm:
+  // back wall, sides, and the solid kiosk bodies
+  for (const L of DETAIL_LEVELS) {
+    const y0 = L * FLOOR_H;
+    for (const b of BREAKS) {
+      addBox(b - 3.6, y0, -10.8, b + 3.6, y0 + 3.3, -10.6);
+      addBox(b - 3.6, y0, -10.7, b - 3.4, y0 + 3.3, -4.08);
+      addBox(b + 3.4, y0, -10.7, b + 3.6, y0 + 3.3, -4.08);
+      addBox(b - 2.75, y0, -1.25, b - 1.95, y0 + 1.25, -0.65);
+      addBox(b - 3.6, y0, CHASM_W + 10.6, b + 3.6, y0 + 3.3, CHASM_W + 10.8);
+      addBox(b - 3.6, y0, CHASM_W + 4.08, b - 3.4, y0 + 3.3, CHASM_W + 10.7);
+      addBox(b + 3.4, y0, CHASM_W + 4.08, b + 3.6, y0 + 3.3, CHASM_W + 10.7);
+      addBox(b - 2.75, y0, CHASM_W + 0.65, b - 1.95, y0 + 1.25, CHASM_W + 1.25);
+      // bathroom walls on both wings
+      addBox(b + 1.0, y0, -8.56, b + 1.1, y0 + 3.3, -8.44);
+      addBox(b + 2.3, y0, -8.56, b + 3.4, y0 + 3.3, -8.44);
+      addBox(b + 0.94, y0, -10.7, b + 1.06, y0 + 3.3, -8.5);
+      addBox(b + 1.0, y0, CHASM_W + 8.44, b + 1.1, y0 + 3.3, CHASM_W + 8.56);
+      addBox(b + 2.3, y0, CHASM_W + 8.44, b + 3.4, y0 + 3.3, CHASM_W + 8.56);
+      addBox(b + 0.94, y0, CHASM_W + 8.5, b + 1.06, y0 + 3.3, CHASM_W + 10.7);
+      // the paper-goods shelf by the sink (chest height, both wings)
+      addBox(b + 1.02, y0 + 1.13, -9.2, b + 1.22, y0 + 1.17, -8.8);
+      addBox(b + 1.02, y0 + 1.13, CHASM_W + 8.8, b + 1.22, y0 + 1.17, CHASM_W + 9.2);
+      // the beds themselves, solid enough that walkers don't stroll through
+      for (const mir2 of [(z) => z, (z) => CHASM_W - z]) {
+        for (const [px, pz, ry0] of BED_SPOTS(b, mir2)) {
+          const hx = ry0 ? 1.05 : 0.55, hz = ry0 ? 0.55 : 1.05;
+          addBox(px - hx, y0, pz - hz, px + hx, y0 + 1.2, pz + hz);
+        }
+      }
+    }
+  }
+  // (stairwell pocket walls are built by the stairwell block above; a second
+  // copy here duplicated them coplanar with the books and left a see-through
+  // slot at the level seam, so it was removed)
+}
+// --- walkable stair surfaces ------------------------------------------------
+// The stairs are solid to walkers: the stair mass blocks horizontal movement
+// when no-clip is off, and walking into a flight lifts or lowers you onto it
+// so you climb and descend without touching Space or C. Each pocket
+// contributes three surfaces per storey: the down-flight ramp, the up-flight
+// ramp and the mid-tier landing at the far end. Ramps are the smooth
+// equivalent of the treads (top line through the tread centres); the landing
+// top is flush with the flights' last treads.
+const STAIR_SURFACES = [];
+{
+  const RUN0 = -3.6, RUN1 = -6.94, LAND1 = -10.4;
+  for (const w of [WING_A, WING_B]) {
+    const mz = stairZ(w);
+    const z0 = Math.min(mz(RUN0), mz(RUN1)), z1 = Math.max(mz(RUN0), mz(RUN1));
+    const lz0 = Math.min(mz(RUN1), mz(LAND1)), lz1 = Math.max(mz(RUN1), mz(LAND1));
+    const hz = mz(RUN0), ez = mz(RUN1);
+    for (const L of DETAIL_LEVELS) {
+      const y0 = L * FLOOR_H;
+      for (const m of STAIR_XS) {
+        STAIR_SURFACES.push({ x0: m - 1.8, x1: m, z0, z1, ramp: -1, y0, hz, ez });
+        STAIR_SURFACES.push({ x0: m, x1: m + 1.8, z0, z1, ramp: 1, y0, hz, ez });
+        STAIR_SURFACES.push({ x0: m - 1.8, x1: m + 1.8, z0: lz0, z1: lz1, ramp: 0, y0 });
+      }
+    }
+  }
+}
+// A riser is 0.25 m; anything the foot cannot step over (the other lane, the
+// storey above) reads as a wall and stops the walk.
+const STAIR_STEP_MARGIN = 0.5;
+function stairQuery(x, z, feet) {
+  let block = false, ground = null, inside = false;
+  for (const s of STAIR_SURFACES) {
+    if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+    inside = true;
+    const t = s.ramp ? Math.min(1, Math.max(0, (z - s.hz) / (s.ez - s.hz))) : 0;
+    const top = s.ramp ? s.y0 + s.ramp * (FLOOR_H / 2) * t : s.y0 - FLOOR_H / 2;
+    // mass underside: sloped soffit for the flights, slab bottom for the landing
+    const bot = s.ramp ? s.y0 - 0.45 + (s.ramp === -1 ? -1.85 : 2.35) * t : top - 0.4;
+    // a mass at body height is a wall; one overhead is just a ceiling
+    if (top > feet + STAIR_STEP_MARGIN && bot < feet + 1.75) block = true;
+    else if (top <= feet + STAIR_STEP_MARGIN && (ground == null || top > ground)) ground = top;
+  }
+  // inside a flight footprint with nothing to stand on is open shaft void,
+  // and a surface far below the feet is a drop, not a step
+  if (inside && (ground == null || ground < feet - 0.6)) block = true;
+  return { block, ground, inside };
+}
+
+// The player is a point plus a radius horizontally and a standing-body span
+// vertically, so low railings block a walker but not a flyer.
+function blocked(x, y, z) {
+  const bodyMinY = y - 1.6, bodyMaxY = y + 0.1;
+  for (const c of COLLIDERS) {
+    if (bodyMinY < c.maxY && bodyMaxY > c.minY &&
+        x > c.minX - PLAYER_R && x < c.maxX + PLAYER_R &&
+        z > c.minZ - PLAYER_R && z < c.maxZ + PLAYER_R) return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------- F inspect ---
+   Pressing F describes whatever the mouse points at, in Peck's own words.
+   Objects carry a userData.look tag set where they are built; anything
+   untagged falls back to a position guess, and a ray that leaves the
+   building entirely is read as the chasm. */
+const inspectEl = document.getElementById('inspect');
+const inspectTitle = document.getElementById('inspect-title');
+const inspectQuote = document.getElementById('inspect-quote');
+const inspectRay = new THREE.Raycaster();
+inspectRay.far = 600;
+let inspectTimer = 0;
+
+// Each stretch of shelving carries its own passage: which one you read
+// depends on where (and which bay) you aim, so neighbouring books differ.
+// The books in this library are not the novel: per the story their pages are
+// “a sea of gibberish”, with the occasional island of coherent sentence that
+// a prisoner has found (the Most Significant Texts). F-inspect shows the
+// volume's own text: deterministic gibberish per shelf position, and now and
+// then one of the coherent sentences the characters actually found.
+const BOOK_MST = [
+  ['MOST SIGNIFICANT TEXT', 'The bat housed again four leaves of it.'],
+  ['THE MST OF \u201925', 'lightbulb ocean left,'],
+];
+function bookGibberish(seed) {
+  let s = (seed >>> 0) || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const CH = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789;,.'&*$#@/()%[]?!-";
+  const lines = [];
+  const n = 3 + Math.floor(rnd() * 3);
+  for (let i = 0; i < n; i++) {
+    const toks = [];
+    const tn = 3 + Math.floor(rnd() * 4);
+    for (let t = 0; t < tn; t++) {
+      const len = 2 + Math.floor(rnd() * 9);
+      let w = '';
+      for (let k = 0; k < len; k++) w += CH[Math.floor(rnd() * CH.length)];
+      toks.push(w);
+    }
+    lines.push(toks.join(' '));
+  }
+  return lines.join('  ');
+}
+function bookEntry(seed) {
+  if (seed % 23 === 0) return BOOK_MST[seed % BOOK_MST.length];
+  const vol = 100000 + (seed % 899999);
+  const page = 1 + (seed % 399);
+  return [`VOLUME No. ${vol}, PAGE ${page}`, bookGibberish(seed)];
+}
+
+const LOOK_TEXT = {
+  railing: ['THE RAILING', 'Running along one side of the hall was a thick metal pipe–like railing about four feet high, intended, no doubt, to keep me from falling into a fearsome chasm. The railing was painted a soft brownish red and fashioned with rounded corners and turns like the low fences that front the wire cages at the zoo.'],
+  chasm: ['THE CHASM', 'Looking across the railing to the other side of the chasm, which seemed as bottomless as the corridor seemed long, I could see I was on an upper floor of a vast building. The floors across the hundred-foot span extended upward and downward as far as the eye could see.'],
+  clock: ['THE CLOCK', 'A large (almost two meters in diameter) round clock near me on the wall, like a giant version of the kind that hung above my elementary school teacher’s desk, and underneath it was a digital readout that said, “Year 0000000, Day 2.”'],
+  rules: ['THE RULES', 'Welcome to Hell. … When you are ready to leave, find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
+  exit: ['THE EXIT SIGN', 'The only light visible was a faint greenish glow coming out of the room with the beds. The source of the light turned out to be a dimly lit exit sign facing into the room.'],
+  kiosk: ['THE FOOD KIOSK', 'The food kiosk will provide whatever you would like to eat. Just ask for it. … In front of every clock in the hallway was a small kiosk near the railing.'],
+  bed: ['THE BEDS', 'I peered into the closest and found it led to a small chamber furnished with seven neatly made beds, the frame being constructed of the same metal that fashioned the railing. On each bed was a mattress, fitted sheets, pillow, a blanket, and a smock identical to the one I was wearing.'],
+  chamber: ['THE CHAMBER', 'Attached to the little bedroom was a spacious bathroom with a shower, sink, and a generous full-length mirror on the wall opposite the sink. There were no necessities like toothbrushes or razors of any kind.'],
+  fountain: ['THE FOUNTAIN', 'There was also a drinking fountain near the entrance. … I decided to try to see if I could get a glass of warm milk to help me sleep.'],
+  mirror: ['THE MIRROR', 'I looked in the mirror and discovered not the gaunt, forty-five-year-old dying-of-cancer me that stared back from the glass the last time I looked at my reflection, but a fit version of my twenty-five-year-old self.'],
+  door: ['THE DOOR', 'There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
+  dead: ['THE DEAD', 'People were scattered everywhere on both sides of the abyss, some standing, staring blankly, others walking in a daze, some weeping uncontrollably, some kneeling in desperate prayer as I had done last night.'],
+  floor: ['THE FLOOR', 'The floor was carpeted with the drab, gray, highly functional carpet that seems ubiquitous in public buildings.'],
+  ceiling: ['THE CEILING', 'I was on an upper floor of a vast building. The floors on the other side of the chasm looked like a series of matching floors to the one on which I stood.'],
+  light: ['THE LIGHTS', 'The lights came on as quickly as they had gone out the night before. I surveyed my surroundings carefully for the first time.'],
+  wall: ['THE WALLS', 'I turned back to investigate my surroundings. … I could see that such breaks in the rows of books occurred about every three hundred yards or so on each floor. The breaks were identical.'],
+  slot: ['THE SLOT', '…find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
+  unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the dead, the floor, the ceiling or the lights.'],
+};
+
+const mouseNDC = new THREE.Vector2(0, 0);
+window.addEventListener('pointermove', (e) => {
+  mouseNDC.set((e.clientX / window.innerWidth) * 2 - 1,
+               -(e.clientY / window.innerHeight) * 2 + 1);
+});
+
+function inspect() {
+  inspectRay.setFromCamera(mouseNDC, camera);
+  const hits = inspectRay.intersectObjects(scene.children, true);
+  let key = null;
+  for (const h of hits) {
+    let o = h.object;
+    while (o && !o.userData.look) o = o.parent;
+    if (o) { key = o.userData.look; break; }
+  }
+  if (!key && hits.length) {
+    const p = hits[0].point;
+    key = p.y > 3.2 ? 'ceiling' : (Math.abs(p.z) < CHASM_W ? 'chasm' : 'books');
+  }
+  if (!key) key = 'chasm';                       // the ray left the building
+  if (key === 'slab') key = pitch > 0.3 ? 'ceiling' : 'floor';
+  let entry;
+  if (key === 'books') {
+    // hash the hit point (and bay) so each shelf position gets its own book
+    const h = hits[0];
+    const seed = Math.abs(Math.floor(h.point.x * 97) * 31 +
+                          Math.floor(h.point.y * 53) * 17 +
+                          (h.instanceId || 0) * 7);
+    entry = bookEntry(seed);
+  } else {
+    entry = LOOK_TEXT[key] || LOOK_TEXT.unknown;
+  }
+  const [title, quote] = entry;
+  inspectTitle.textContent = title;
+  inspectQuote.textContent = quote;
+  inspectEl.classList.add('show');
+  clearTimeout(inspectTimer);
+  inspectTimer = setTimeout(() => inspectEl.classList.remove('show'), 12000);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+const overlay = document.getElementById('overlay');
+const enterPrompt = document.getElementById('enter-prompt');
+const flashEl = document.getElementById('flash');
+const helpEl = document.getElementById('help');
+const ncState = document.getElementById('ncstate');
+
+const pos = SPAWN.clone();
+const vel = new THREE.Vector3();
+// yawBase is reset by respawn(); yawMouse is the (unbounded) mouse turn
+// on top of it, so dragging can spin the view a full circle and beyond.
+let yawBase = SPAWN_YAW, yawMouse = 0, pitch = -0.02;
+let noClip = false;
+let started = false;
+let flashTimer = 0;
+
+const keys = Object.create(null);
+const WALK = 6.5, RUN = 30, ACCEL = 12;
+
+function flash(text, ms = 2600) {
+  flashEl.textContent = text;
+  flashEl.classList.add('show');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => flashEl.classList.remove('show'), ms);
+}
+
+function respawn() {
+  pos.copy(SPAWN);
+  vel.set(0, 0, 0);
+  yawBase = SPAWN_YAW; yawMouse = 0; pitch = -0.02;
+  flash('YOU ARE BACK WHERE YOU AWOKE — YEAR 0000000, DAY 2');
+}
+
+/* No pointer lock anywhere: looking means holding the left button and
+   dragging inside the window. The mouse can therefore never drive the camera
+   past the browser window, and a plain click always returns to the title. */
+const LOOK_SENS = 0.0022;
+const PITCH_LIM = Math.PI / 2;   // straight up / straight down
+const MAX_DELTA = 120;           // ignore huge jumps, e.g. re-entering window
+
+function startGame() {
+  overlay.classList.add('hidden');
+  if (!started) {
+    started = true;
+    flash('YEAR 0000000 · DAY 2 — YOU AWOKE IN THE CORRIDOR', 3600);
+  }
+}
+
+function exitToOverlay(msg) {
+  overlay.classList.remove('hidden');
+  enterPrompt.textContent = 'CLICK TO RESUME';
+  dragging = false;
+  for (const k in keys) keys[k] = false;
+  if (msg) flash(msg);
+}
+
+overlay.addEventListener('click', startGame);
+
+let dragging = false, lastMX = 0, lastMY = 0, downMX = 0, downMY = 0, downT = 0;
+document.addEventListener('mousedown', (e) => {
+  if (!overlay.classList.contains('hidden')) return;
+  dragging = true;
+  lastMX = downMX = e.clientX; lastMY = downMY = e.clientY;
+  downT = performance.now();
+});
+document.addEventListener('mouseup', (e) => {
+  const wasDragging = dragging;
+  dragging = false;
+  // a click without a real drag returns to the title screen: one way out
+  if (wasDragging && Math.hypot(e.clientX - downMX, e.clientY - downMY) < 6 &&
+      performance.now() - downT < 400) {
+    exitToOverlay('GAME PAUSED — CLICK TO RETURN');
+  }
+});
+document.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  if (e.buttons === 0) { dragging = false; return; }  // released outside window
+  const dx = Math.max(-MAX_DELTA, Math.min(MAX_DELTA, e.clientX - lastMX));
+  const dy = Math.max(-MAX_DELTA, Math.min(MAX_DELTA, e.clientY - lastMY));
+  lastMX = e.clientX; lastMY = e.clientY;
+  // yaw is unbounded: dragging turns you a full circle and beyond
+  yawMouse -= dx * LOOK_SENS;
+  pitch = Math.max(-PITCH_LIM, Math.min(PITCH_LIM, pitch - dy * LOOK_SENS));
+});
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code === 'Enter') e.preventDefault();
+  if (e.ctrlKey && e.code === 'KeyC') {
+    e.preventDefault();
+    exitToOverlay('GAME EXITED — CLICK TO RETURN');
+    return;
+  }
+  if (e.code === 'Enter') respawn();
+  if (e.code === 'Escape') exitToOverlay('GAME PAUSED — CLICK TO RETURN');
+  if (e.code === 'KeyL') {
+    noClip = !noClip;
+    ncState.textContent = noClip ? ' · NO-CLIP' : '';
+    flash(noClip ? 'NO-CLIP ON — WALLS AND FLOORS ARE NO LONGER SOLID'
+                 : 'NO-CLIP OFF — WALLS AND FLOORS ARE SOLID AGAIN');
+  }
+  if (e.code === 'KeyK') {
+    setLights(!lightsOn);
+    flash(lightsOn ? 'THE LIGHTS COME ON — 6:00 A.M.' : 'THE LIGHTS GO OUT — 10:00 P.M.');
+  }
+  if (e.code === 'KeyF') inspect();
+  if (e.code === 'KeyH') helpEl.classList.toggle('hidden');
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+  dragging = false;
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ------------------------------------------------------------- movement loop */
+
+const fwd = new THREE.Vector3();
+const right = new THREE.Vector3();
+const wish = new THREE.Vector3();
+const target = new THREE.Vector3();
+
+function updatePlayer(dt) {
+  const yaw = yawBase + yawMouse;
+  fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  right.set(-fwd.z, 0, fwd.x);
+  wish.set(0, 0, 0);
+  if (keys.KeyW) wish.add(fwd);
+  if (keys.KeyS) wish.sub(fwd);
+  if (keys.KeyD) wish.add(right);
+  if (keys.KeyA) wish.sub(right);
+  // C descends. L-CTRL was removed: on this machine its keydown reached the
+  // page late (proven by the latency log), so it always felt delayed.
+  const vy = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0);
+  const speed = (keys.ShiftLeft || keys.ShiftRight) ? RUN : WALK;
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+  target.copy(wish);
+  vel.lerp(target, 1 - Math.exp(-ACCEL * dt));
+  // vertical answers the key at once: no lag when rising or sinking
+  vel.y = vy * speed;
+
+  if (noClip) {
+    pos.addScaledVector(vel, dt);
+  } else {
+    // axis-separated collision so you slide along walls instead of stopping;
+    // the stair mass joins the walls as a blocker while walking
+    const feet = pos.y - 1.65;
+    const nx = pos.x + vel.x * dt;
+    if (!blocked(nx, pos.y, pos.z) && !stairQuery(nx, pos.z, feet).block) pos.x = nx; else vel.x = 0;
+    const nz = pos.z + vel.z * dt;
+    if (!blocked(pos.x, pos.y, nz) && !stairQuery(pos.x, nz, feet).block) pos.z = nz; else vel.z = 0;
+    const ny = pos.y + vel.y * dt;
+    // walking onto a flight follows its surface up and down; outside the
+    // pockets the storey band keeps you inside the corridor
+    const sq = stairQuery(pos.x, pos.z, feet);
+    if (sq.ground != null) {
+      // walking follows the surface; with a vertical key held you settle at
+      // eye level over the surface and never sink through it (noclip off);
+      // rising still flies free, which is what lets the stair shafts run past
+      // the top and bottom storeys
+      if (!vy) pos.y += (sq.ground + 1.65 - pos.y) * Math.min(1, 10 * dt);
+      else if (vy < 0) pos.y = Math.max(sq.ground + 1.65, ny);
+      // rising stops at the underside of whatever mass is overhead: with
+      // noclip off the stair mass is as solid as a wall or a floor
+      else pos.y = !stairQuery(pos.x, pos.z, ny - 1.65).block ? ny : pos.y;
+    } else if (pos.z > WING_A.rail && pos.z < WING_B.rail) {
+      // the chasm is open sky: no storey band and no height bounds — the
+      // vertical wraparound below recycles you through identical storeys,
+      // so rising or sinking never reaches an end
+      pos.y = ny;
+    } else if (sq.inside) {
+      // stairwell pockets: the shaft void is open (the black liners above
+      // the top storey and below the bottom one swallow it, and the vertical
+      // wraparound recycles the player through it), but the flights are
+      // solid: sinking runs free down the void, rising stops at their
+      // underside
+      if (vy < 0) pos.y = ny;
+      else pos.y = !stairQuery(pos.x, pos.z, ny - 1.65).block ? ny : pos.y;
+    } else {
+      // floors and ceilings: keep you inside your storey's corridor band.
+      // Sinking settles at standing eye height on the floor and lifts you to
+      // it the same frame if you are lower; rising stays inside the band.
+      const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
+      if (vy < 0) pos.y = Math.max(lvl * FLOOR_H + 1.65, ny);
+      else pos.y = Math.max(lvl * FLOOR_H + 1.65, Math.min(lvl * FLOOR_H + 4.65, ny));
+    }
+  }
+  // stay inside the great building: wrap around the seam instead of stopping
+  // at end walls, so the hall never seems to end
+  if (pos.x > WRAP_X) pos.x -= WRAP_PERIOD;
+  else if (pos.x < -WRAP_X) pos.x += WRAP_PERIOD;
+  // Vertical wraparound, in the chasm as well: fly past the top or sink past
+  // the bottom of the storeys and the world shifts one storey-period (23
+  // storeys), so the shafts never end. In the stair pockets the thresholds
+  // sit inside the black liners; across the chasm and in the corridors the
+  // storeys are periodic, so the swap shows nothing either.
+  if (pos.y > WRAP_Y_TOP) pos.y -= WRAP_Y_PERIOD;
+  else if (pos.y < WRAP_Y_BOT) pos.y += WRAP_Y_PERIOD;
+  pos.y = Math.max(LEVEL_MIN * FLOOR_H - 6, Math.min(LEVEL_MAX * FLOOR_H + 6, pos.y));
+  pos.z = Math.max(-23, Math.min(53, pos.z));
+
+  camera.position.copy(pos);
+  camera.rotation.set(pitch, yaw, 0);
+
+  updateFixtureLights(pos);
+}
+
+let dustFall = 0;
+function updateDust(dt) {
+  // uniform settle: translating the whole cloud is invisible because the
+  // field repeats every WRAP_Y_PERIOD in y
+  dustFall = (dustFall + dt * 0.05) % WRAP_Y_PERIOD;
+  dust.position.set(0, -dustFall, 0);
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updatePlayer(dt);
+  updateDust(dt);
+  renderer.render(scene, camera);
+});
+
+/* ---------------------------------------------------------------- debug hooks */
+
+window.__library = {
+  setLights, respawn, scene, camera, renderer, THREE,
+  setView: (y, p) => { yawBase = y; yawMouse = 0; pitch = p; },
+  setNoClip: (v) => { noClip = v; ncState.textContent = v ? ' · NO-CLIP' : ''; },
+  state: () => ({ x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +(yawBase + yawMouse).toFixed(3), yawBase: +yawBase.toFixed(3), yawMouse: +yawMouse.toFixed(3), pitch: +pitch.toFixed(3), noClip }),
+  stairQuery,
+  probe: (x, y, z) => COLLIDERS.map((c, i) => ({ i, ...c })).filter((c) =>
+    y - 1.6 < c.maxY && y + 0.1 > c.minY &&
+    x > c.minX - PLAYER_R && x < c.maxX + PLAYER_R &&
+    z > c.minZ - PLAYER_R && z < c.maxZ + PLAYER_R),
+  colliders: COLLIDERS,
+  teleport: (x, y, z) => { pos.set(x, y, z); vel.set(0, 0, 0); },
+  raycast: () => {
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(0, 0), camera);
+    return rc.intersectObjects(scene.children, true).slice(0, 6).map((h) => ({
+      d: +h.distance.toFixed(2),
+      type: h.object.isInstancedMesh ? 'instanced' : h.object.type,
+      mat: h.object.material && h.object.material.map ? 'textured' : (h.object.material && h.object.material.color ? '#' + h.object.material.color.getHexString() : '?'),
+      pos: h.object.position ? h.object.position.toArray().map((v) => +v.toFixed(1)) : null,
+      point: h.point.toArray().map((v) => +v.toFixed(1)),
+    }));
+  },
+};
