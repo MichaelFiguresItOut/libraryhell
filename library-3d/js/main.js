@@ -760,18 +760,11 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   const capPerWing = N_BAYS * LEVELS.length + 64;
   const batchesA = [new BoxBatch(booksMatsA[0], capPerWing), new BoxBatch(booksMatsA[1], capPerWing)];
   const batchesB = [new BoxBatch(booksMatsB[0], capPerWing), new BoxBatch(booksMatsB[1], capPerWing)];
-  const tint = new THREE.Color();
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
     for (let i = 0; i < N_BAYS; i++) {
       const cx = bayX(i);
       const v = i % 2;
-      // deterministic per-bay tints, periodic over the 100 bays between wraps
-      // (a sequential rand() would drift in phase and pop at the seam)
-      const hsh = (n) => { const t = Math.sin(n * 127.1 + 311.7) * 43758.5453; return t - Math.floor(t); };
-      const p = i % 100;
-      const shade = 0.82 + 0.3 * hsh(p);
-      tint.setRGB(shade, shade * (0.97 + 0.06 * hsh(p + 50)), shade * (0.92 + 0.08 * hsh(p + 99)));
       // breaks in the shelves at each break point, on every floor and BOTH
       // blocks: the chamber doorways line up across the chasm
       let blocked = false;
@@ -782,8 +775,8 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         for (const m of STAIR_XS) if (Math.abs(cx - m) < BAY_W - 0.01) { blocked = true; break; }
       }
       if (!blocked) {
-        batchesA[v].add(cx, y0 + SHELF_H / 2, WING_A.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0, tint);
-        batchesB[v].add(cx, y0 + SHELF_H / 2, WING_B.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0, tint);
+        batchesA[v].add(cx, y0 + SHELF_H / 2, WING_A.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0);
+        batchesB[v].add(cx, y0 + SHELF_H / 2, WING_B.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0);
       }
     }
   }
@@ -1756,6 +1749,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') inspect();
   // H hides the whole UI: the help card and the top HUD strip together
   if (e.code === 'KeyH') { helpEl.classList.toggle('hidden'); hudEl.classList.toggle('hidden'); }
+
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => {
