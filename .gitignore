@@ -16,8 +16,7 @@ Z_OLD/
 # machine-specific dev helper scripts (e.g. kill-http-servers.ps1) stay local
 *.ps1
 
-# book source material: the epub and its extracted text/chapters
-# (source reference only; not needed to run the game)
-/*.epub
+# copied selections of text from source
+# (reference only; not needed to run the game)
 extracted/
 __pycache__/
