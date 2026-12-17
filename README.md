@@ -7,8 +7,8 @@ three.js is vendored locally in `vendor/`, so it works offline.
 
 ## Run it
 
-Double-click **`launch.bat`** (starts a local server on port 8787 and opens
-your browser), or manually:
+Double-click **`library-3d/launch.bat`** (starts a local server on port 8787
+and opens your browser), or manually:
 
 ```
 cd library-3d
@@ -26,7 +26,7 @@ then open <http://localhost:8787/>.
 | Mouse (hold + drag) | turn freely (360° and beyond), pitch ±90° |
 | `F`                 | examine what the mouse points at — a line from the book |
 | `Space`             | fly up                              |
-| `Left Ctrl`         | fly down (also `C` — see note)      |
+| `C`                 | fly down                              |
 | `Shift`             | hurry (roughly 4× walking speed)    |
 | `L`                 | no-clip on / off                    |
 | `K`                 | lights out (10 p.m.) / lights on (6 a.m.) |
@@ -35,9 +35,6 @@ then open <http://localhost:8787/>.
 | `H`                 | hide/show the help card             |
 | `Esc`, click, `Ctrl-C` | leave the game (back to title)   |
 
-> Note: Chrome closes the tab on `Ctrl+W`, so if you want to descend *while
-> moving forward*, use `C` instead of `Ctrl`.
->
 > **Mouse bounds.** There is no pointer capture: looking always means holding
 > the left button and dragging inside the window, so the mouse can never spin
 > the camera past the browser window, and a plain click (or `Esc`, or
@@ -144,11 +141,11 @@ then open <http://localhost:8787/>.
 
 ## Files
 
-- `index.html` — page shell, overlays, HUD
-- `css/style.css` — title screen, vignette, HUD styling
-- `js/main.js` — the whole scene (constants at the top are commented with
-  the book dimensions they implement)
-- `vendor/three.module.js` — three.js r160, vendored for offline use
+- `library-3d/index.html` — page shell, overlays, HUD
+- `library-3d/css/style.css` — title screen, vignette, HUD styling
+- `library-3d/js/main.js` — the whole scene (constants at the top are
+  commented with the book dimensions they implement)
+- `library-3d/vendor/three.module.js` — three.js r160, vendored for offline use
 
 ## Wraparound seams (the pop rule)
 
