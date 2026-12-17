@@ -131,12 +131,6 @@ then open <http://localhost:8787/>.
   10 p.m.) and the only light is the faint greenish glow of the exit signs
   facing out of the bed chambers, exactly as on the protagonist's first
   night. (`L` toggles no-clip.)
-- **The scattered dead** — figures in white cotton smocks standing and
-  sitting in a daze; the sitters sit on the corridor floor at the railing —
-  which now runs right at the slab edge — with their legs **dangling over the
-  edge** into the chasm (*"I sat on the floor under the railing, dangling my
-  feet over the edge"*), a few books left on the carpet (returned to the
-  stacks nightly).
 - **Reading the stacks** — aiming at the shelves and pressing `F` shows the
   volume's own text, chosen deterministically from the hit point: for almost
   every book, the "sea of gibberish" (*"each page was a solid block of

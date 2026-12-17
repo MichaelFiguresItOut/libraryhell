@@ -18,8 +18,6 @@
      pages, solid blocks of gibberish text.
    - Lights out at night; the only light is a faint greenish glow from the
      dim exit sign facing into the room with the beds.
-   - The dead in white cotton smocks, barefoot, scattered in a daze, some
-     sitting on the floor under the railing dangling their feet.
    ==========================================================================*/
 
 import * as THREE from '../vendor/three.module.js';
@@ -352,8 +350,6 @@ const matRoomCeil = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness:
 const matSmock    = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.94 });
 const matBlanket  = new THREE.MeshStandardMaterial({ color: 0x6d6a5e, roughness: 0.95 });
 const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness: 0.92 });
-const matSkin     = new THREE.MeshStandardMaterial({ color: 0xb28f6f, roughness: 0.8 });
-const matFloorBook = new THREE.MeshStandardMaterial({ color: 0x9a7248, roughness: 0.7 });
 
 // Book-faced boxes: front face material differs per wing.
 function booksMat(frontIndex) {
@@ -1017,97 +1013,6 @@ const exitGlowLights = [];
     scene.add(im);
   }
 }
-// --- the scattered dead: white smocks, barefoot, in a daze ------------------
-{
-  // Proper human proportions, assembled per person from instanced parts:
-  // head, smock gown torso, arms, and bare legs (standing or sitting).
-  const headGeo  = new THREE.SphereGeometry(0.105, 12, 10);
-  const torsoGeo = new THREE.CylinderGeometry(0.13, 0.21, 0.72, 10);
-  const gownGeo  = new THREE.CylinderGeometry(0.13, 0.20, 0.62, 10);
-  const armGeo   = new THREE.CylinderGeometry(0.045, 0.04, 0.60, 8);
-  const legGeo   = new THREE.CylinderGeometry(0.065, 0.075, 0.78, 8);
-  const thighGeo = new THREE.CylinderGeometry(0.06, 0.065, 0.42, 8);
-  const shinGeo  = new THREE.CylinderGeometry(0.05, 0.055, 0.42, 8);
-
-  const standing = [], sitting = [];
-  // wing A, player's floor
-  for (const x of [-380, -260, -140, -95, 45, 120, 210, 320]) standing.push([x, rr(-2.7, -1.1), 0]);
-  // seated on the floor right behind the railing, legs dangling over the
-  // edge; x positions kept off the railing posts (every 2 m)
-  for (const x of [-299, -119, 61, 179, 401]) sitting.push([x, -0.22, 0, 1]);
-  // wing B, across the chasm
-  for (const x of [-350, -60, 150, 280]) standing.push([x, CHASM_W + rr(1.0, 2.6), 0]);
-  for (const x of [-201, 31, 239]) sitting.push([x, CHASM_W + 0.22, 0, -1]);
-  // a few more on other floors, silhouetted in the distance
-  standing.push([80, -1.8, -2 * FLOOR_H], [-120, CHASM_W + 1.8, 1 * FLOOR_H], [-40, -2.0, 3 * FLOOR_H], [200, CHASM_W + 1.6, -1 * FLOOR_H]);
-
-  // local part offsets from each person's feet origin; seated figures face
-  // +/-z via their yaw, so their limbs stay defined in local +z
-  const STAND_PARTS = [
-    { g: legGeo,   m: matSkin,  p: [-0.085, 0.39, 0] },
-    { g: legGeo,   m: matSkin,  p: [ 0.085, 0.39, 0] },
-    { g: torsoGeo, m: matSmock, p: [ 0, 1.14, 0] },
-    { g: armGeo,   m: matSmock, p: [-0.21, 1.14, 0], rz:  0.10 },
-    { g: armGeo,   m: matSmock, p: [ 0.21, 1.14, 0], rz: -0.10 },
-    { g: headGeo,  m: matSkin,  p: [ 0, 1.60, 0] },
-  ];
-  const SIT_PARTS = [
-    // seated on the floor at the railing: thighs level, shins hanging down
-    // over the edge on the far side of the rail, arms at the sides
-    { g: gownGeo,  m: matSmock, p: [ 0, 0.48, -0.30] },
-    { g: thighGeo, m: matSkin,  p: [-0.085, 0.42, 0.10], rx:  Math.PI / 2 },
-    { g: thighGeo, m: matSkin,  p: [ 0.085, 0.42, 0.10], rx:  Math.PI / 2 },
-    { g: shinGeo,  m: matSkin,  p: [-0.085, 0.24, 0.30] },
-    { g: shinGeo,  m: matSkin,  p: [ 0.085, 0.24, 0.30] },
-    // arms hang at the sides, hidden inside the gown silhouette from every
-    // approach angle, so no stray limbs show against the railing
-    { g: headGeo,  m: matSkin,  p: [ 0, 0.92, -0.30] },
-  ];
-  const tint = new THREE.Color();
-  const personM = new THREE.Matrix4(), partM = new THREE.Matrix4(), worldM = new THREE.Matrix4();
-  const partEuler = new THREE.Euler();
-  function buildCrowd(list, parts) {
-    const ims = parts.map((p) => {
-      const im = new THREE.InstancedMesh(p.g, p.m, list.length);
-      im.frustumCulled = false;
-      im.userData.look = 'dead';
-      return im;
-    });
-    list.forEach(([x, z, y0 = 0, dir], i) => {
-      partEuler.set(0, dir ? (dir > 0 ? 0 : Math.PI) : rr(0, Math.PI * 2), 0);
-      personM.makeRotationFromEuler(partEuler);
-      personM.setPosition(x, y0, z);
-      parts.forEach((p, pi) => {
-        partEuler.set(p.rx || 0, 0, p.rz || 0);
-        partM.makeRotationFromEuler(partEuler);
-        partM.setPosition(p.p[0], p.p[1], p.p[2]);
-        worldM.multiplyMatrices(personM, partM);
-        ims[pi].setMatrixAt(i, worldM);
-      });
-      tint.setHSL(0.12, rr(0.04, 0.1), rr(0.86, 0.95));
-      for (const im of ims) if (im.material === matSmock) im.setColorAt(i, tint);
-    });
-    for (const im of ims) {
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      scene.add(im);
-    }
-  }
-  buildCrowd(standing, STAND_PARTS);
-  buildCrowd(sitting, SIT_PARTS);
-
-  // a few books left on the carpet by the railing (returned nightly)
-  const floorBooks = new BoxBatch(matFloorBook, 24);
-  for (let i = 0; i < 12; i++) {
-    const x = rr(-420, 420), z = rr(-1.1, -0.5);
-    floorBooks.add(x, 0.05, z, 0.26, 0.06, 0.17, rr(0, 3.14));
-    if (rand() < 0.4) floorBooks.add(x + rr(-0.1, 0.1), 0.11, z + rr(-0.05, 0.05), 0.26, 0.06, 0.17, rr(0, 3.14));
-  }
-  for (let i = 0; i < 6; i++) {
-    floorBooks.add(rr(-420, 420), 0.05, CHASM_W + rr(0.5, 1.1), 0.26, 0.06, 0.17, rr(0, 3.14));
-  }
-  floorBooks.finish();
-}
 
 /* ------------------------------------------------------------------- lights */
 
@@ -1574,13 +1479,12 @@ const LOOK_TEXT = {
   fountain: ['THE FOUNTAIN', 'There was also a drinking fountain near the entrance. … I decided to try to see if I could get a glass of warm milk to help me sleep.'],
   mirror: ['THE MIRROR', 'I looked in the mirror and discovered not the gaunt, forty-five-year-old dying-of-cancer me that stared back from the glass the last time I looked at my reflection, but a fit version of my twenty-five-year-old self.'],
   door: ['THE DOOR', 'There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
-  dead: ['THE DEAD', 'People were scattered everywhere on both sides of the abyss, some standing, staring blankly, others walking in a daze, some weeping uncontrollably, some kneeling in desperate prayer as I had done last night.'],
   floor: ['THE FLOOR', 'The floor was carpeted with the drab, gray, highly functional carpet that seems ubiquitous in public buildings.'],
   ceiling: ['THE CEILING', 'I was on an upper floor of a vast building. The floors on the other side of the chasm looked like a series of matching floors to the one on which I stood.'],
   light: ['THE LIGHTS', 'The lights came on as quickly as they had gone out the night before. I surveyed my surroundings carefully for the first time.'],
   wall: ['THE WALLS', 'I turned back to investigate my surroundings. … I could see that such breaks in the rows of books occurred about every three hundred yards or so on each floor. The breaks were identical.'],
   slot: ['THE SLOT', '…find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
-  unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the dead, the floor, the ceiling or the lights.'],
+  unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the floor, the ceiling or the lights.'],
 };
 
 const mouseNDC = new THREE.Vector2(0, 0);
