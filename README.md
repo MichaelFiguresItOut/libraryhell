@@ -32,7 +32,7 @@ then open <http://localhost:8787/>.
 | `K`                 | lights out (10 p.m.) / lights on (6 a.m.) |
 | `T`                 | cycle lighting demo modes (see below)  |
 | `Enter`             | return to spawn — where you awoke   |
-| `H`                 | hide/show the help card             |
+| `H`                 | hide/show help card and HUD         |
 | `Esc`, click, `Ctrl-C` | leave the game (back to title)   |
 
 > **Mouse bounds.** There is no pointer capture: looking always means holding

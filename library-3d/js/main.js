@@ -1629,6 +1629,7 @@ const overlay = document.getElementById('overlay');
 const enterPrompt = document.getElementById('enter-prompt');
 const flashEl = document.getElementById('flash');
 const helpEl = document.getElementById('help');
+const hudEl = document.getElementById('clockhud');
 const ncState = document.getElementById('ncstate');
 
 const pos = SPAWN.clone();
@@ -1730,7 +1731,8 @@ document.addEventListener('keydown', (e) => {
     flash(lightsOn ? 'THE LIGHTS COME ON — 6:00 A.M.' : 'THE LIGHTS GO OUT — 10:00 P.M.');
   }
   if (e.code === 'KeyF') inspect();
-  if (e.code === 'KeyH') helpEl.classList.toggle('hidden');
+  // H hides the whole UI: the help card and the top HUD strip together
+  if (e.code === 'KeyH') { helpEl.classList.toggle('hidden'); hudEl.classList.toggle('hidden'); }
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => {

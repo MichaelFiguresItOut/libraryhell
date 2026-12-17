@@ -64,6 +64,7 @@ html, body {
   backdrop-filter: blur(2px);
 }
 #help.hidden { display: none; }
+#clockhud.hidden { display: none; }
 .help-title {
   font-size: 11px; letter-spacing: 3px; color: #a39878;
   border-bottom: 1px solid rgba(130, 112, 84, 0.35);
