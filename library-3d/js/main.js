@@ -31,12 +31,13 @@ import * as THREE from '../vendor/three.module.js';
 const CORRIDOR_LEN = 1600;
 const CORRIDOR_W   = 3.6;         // ~12 ft wide corridor
 // seven bed positions per chamber, every one of them separate: two down the
-// left wall, one by the right wall, two in the middle, two across the back —
+// left wall, one by the right wall (set forward so its head clears the
+// bathroom doorway), two in the middle, two across the back —
 // and none of them in the doorway's path. Shared by the geometry and the
 // collision boxes so the two can never drift apart.
 const BED_SPOTS = (rx, mir) => [
   [rx - 2.6, mir(-5.2), 0], [rx - 2.6, mir(-7.9), 0],
-  [rx + 2.6, mir(-7.5), 0],
+  [rx + 2.6, mir(-6.3), 0],
   [rx, mir(-5.2), 0], [rx, mir(-7.9), 0],
   [rx - 2.4, mir(-9.95), Math.PI / 2], [rx, mir(-9.95), Math.PI / 2],
 ];
