@@ -27,10 +27,9 @@ then open <http://localhost:8787/>.
 | `F`                 | examine what the mouse points at — a line from the book |
 | `Space`             | fly up                              |
 | `C`                 | fly down                              |
-| `Shift`             | hurry (roughly 4× walking speed)    |
+| `Shift`             | hurry (roughly 4.5× walking speed)  |
 | `L`                 | no-clip on / off                    |
 | `K`                 | lights out (10 p.m.) / lights on (6 a.m.) |
-| `T`                 | cycle lighting demo modes (see below)  |
 | `Enter`             | return to spawn — where you awoke   |
 | `H`                 | hide/show help card and HUD         |
 | `Esc`, click, `Ctrl-C` | leave the game (back to title)   |
@@ -52,7 +51,7 @@ then open <http://localhost:8787/>.
 ## What's in the scene (and where it comes from in the book)
 
 - **The corridor** — ~12 ft wide, drab gray institutional carpet, running
-  1.2 km into a fogged vanishing point: *"it extended down the endless hall
+  1.6 km into a fogged vanishing point: *"it extended down the endless hall
   until it disappeared in a vanishing point."*
 - **The railing** — 4-ft-high pipe railing painted a soft brownish red,
   zoo-fence style, along the chasm side.
@@ -92,7 +91,7 @@ then open <http://localhost:8787/>.
     toothbrushes or razors — plus the rod-hung **exit sign** above the
     doorway.
 - **Stairwells** — the hall never ends, so the stairs stand at regular
-    intervals along it: six stations per wing (x = ±90, ±270, ±450), midway
+    intervals along it: four stations per wing (x = ±90, ±270, ±450, ±630), midway
     between the bed chambers, on every floor. Each station is a pocket cut
     into the shelf wall where two bays of books give way, entered through a
     doorway perpendicular to the hall exactly like the chamber doorways.
@@ -108,25 +107,14 @@ then open <http://localhost:8787/>.
     along their undersides and buried into the slabs at both ends, and the
     treads start flush at the hall edge; the slab and carpet carry one wide
     opening from there to the back of the pocket, so nothing floors the
-    pockets in underneath. Vertical travel between floors is by floating (`Space`/`C`), as
-    before; the flights are architecture you look at and float past rather
-    than walk up.
+    pockets in underneath. The flights are walkable — ten treads of 0.25 m
+    rise each, inside the 0.5 m step-up margin, with the camera settling
+    smoothly onto the surface as you climb — though floating (`Space`/`C`)
+    remains the only way past the open shafts above and below the band.
 - **The books** — every volume identical: light brown calfskin, gilded
   edges, thick white pages. Rendered as instanced shelf bays with
   procedurally generated spine textures, backed by a dark shelf wall so the
   bays read as one continuous run.
-- **Lighting demo modes** — press `T` to cycle four ways of lighting the
-  fixtures, because a finite pool of real point lights cannot match the look
-  of the distant fixtures up close: (1) the realtime pool of seven point
-  lights snapped to the 6 m lattice near the player, (2) baked glow decals —
-  additive gradient quads on ceiling and floor that repeat with the lattice,
-  layered over the real pool so the whole mode reads bright and smooth while
-  distance never changes the look, (3) a hybrid of the two (short pool for
-  near tactile light, decals for distance), (4) an analytic periodic light
-  summed in-shader from the fragment's world position — true illumination
-  everywhere, identical at any range. Options not demoed: a larger pool
-  (strictly a weaker hybrid, more fragment cost) and baked lightmaps
-  (needs custom per-face UVs on the instanced boxes; only worth it if chosen).
 - **Lights out** — press `K`: the fluorescents die (they go out around
   10 p.m.) and the only light is the faint greenish glow of the exit signs
   facing out of the bed chambers, exactly as on the protagonist's first
@@ -169,7 +157,7 @@ that period or sit beyond the fog line** (FogExp2 density 0.006 ≈ 300 m).
 
 ## Honest limitations
 
-- The library is big (1.2 km corridor, 145 stacked storeys of which 23 are
+- The library is big (1.6 km corridor, 145 stacked storeys of which 23 are
   fully furnished, two wings), not infinite.
 - Walls, floors, railings and chamber walls are solid; `L` toggles no-clip
   if you want to fly above the railing into the fog.
