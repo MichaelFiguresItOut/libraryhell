@@ -1004,13 +1004,44 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
             const hx = px + Math.sin(ry) * -0.7, hz = pz + Math.cos(ry) * -0.7;
             addIM('pillow', 'bed', unitBox, matPillow, hx, y0 + 0.6, hz, { ry, sx: 0.55, sy: 0.1, sz: 0.32 });
             addIM('blanket', 'bed', unitBox, matBlanket, px + Math.sin(ry) * 0.35, y0 + 0.6, pz + Math.cos(ry) * 0.35, { ry, sx: 0.92, sy: 0.05, sz: 1.3 });
+            // side drapes hang from the blanket top's edges, so they share
+            // its foot-side offset — centring them on the bed left them
+            // sticking out past the top into the exposed mattress
             const ox = Math.cos(ry) * 0.47, oz = -Math.sin(ry) * 0.47;
+            const bx = px + Math.sin(ry) * 0.35, bz = pz + Math.cos(ry) * 0.35;
+            // sz stops short of the frame's foot face: reaching it left the
+            // drape's end face coplanar with the frame face (z-fight at the
+            // corner seen from the foot of the bed)
             for (const s of [1, -1])
-              addIM('blanket', 'bed', unitBox, matBlanket, px + ox * s, y0 + 0.44, pz + oz * s, { ry, sx: 0.04, sy: 0.32, sz: 1.3 });
-            const smYaw = ry + 0.05;
-            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.05, y0 + 0.635, pz + Math.cos(ry) * 0.05, { ry: smYaw, sx: 0.4, sy: 0.05, sz: 0.3 });
-            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.08, y0 + 0.677, pz + Math.cos(ry) * 0.08, { ry: smYaw - 0.09, sx: 0.36, sy: 0.045, sz: 0.27 });
-            addIM('smock', 'bed', unitBox, matSmock, px + Math.sin(ry) * 0.03, y0 + 0.717, pz + Math.cos(ry) * 0.03, { ry: smYaw + 0.11, sx: 0.3, sy: 0.04, sz: 0.23 });
+              addIM('blanket', 'bed', unitBox, matBlanket, bx + ox * s, y0 + 0.44, bz + oz * s, { ry, sx: 0.04, sy: 0.32, sz: 1.24 });
+            // the blanket also hangs over the foot face: without it the slit
+            // between mattress top and blanket underside read as clipping at
+            // the foot of the bed. Its inner face (0.98) stays off the frame's
+            // foot face (1.0) so nothing goes coplanar
+            addIM('blanket', 'bed', unitBox, matBlanket,
+                  px + Math.sin(ry), y0 + 0.44, pz + Math.cos(ry),
+                  { ry, sx: 0.94, sy: 0.32, sz: 0.04 });
+            // the smock lies out flat on the blanket, the way a garment would
+            // be laid on a bed: collar, body, flared skirt and two sleeves —
+            // the story never says it was folded, and a bundle read as
+            // white blocks. Offsets run along the bed (du) and across it (dw)
+            const smYaw = ry;
+            const smu = Math.sin(ry), smc = Math.cos(ry);
+            const smx = px + smu * 0.35, smz = pz + smc * 0.35;   // blanket centre
+            const smAt = (du, dw) => [smx + smu * du + smc * dw,
+                                      smz + smc * du - smu * dw];
+            let sp = smAt(-0.24, 0);
+            addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.2, sy: 0.03, sz: 0.07 });
+            sp = smAt(-0.04, 0);
+            addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.34, sy: 0.03, sz: 0.3 });
+            sp = smAt(0.26, 0);
+            addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.44, sy: 0.03, sz: 0.3 });
+            // sleeves splayed out past the skirt's width so the silhouette
+            // reads as a garment laid flat, not a tier of panels
+            for (const s of [1, -1]) {
+              sp = smAt(-0.06, s * 0.27);
+              addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.638, sp[1], { ry: smYaw - s * 0.3, sx: 0.11, sy: 0.03, sz: 0.34 });
+            }
           }
 
           // drinking fountain near the entrance
