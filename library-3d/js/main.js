@@ -1653,11 +1653,23 @@ const vel = new THREE.Vector3();
 // on top of it, so dragging can spin the view a full circle and beyond.
 let yawBase = SPAWN_YAW, yawMouse = 0, pitch = -0.02;
 let noClip = false;
+// gravity-world state (noclip off only): whether the feet are on a surface,
+// and a queued jump press (Space is edge-triggered, not held)
+let grounded = true, jumpQueued = false;
 let started = false;
 let flashTimer = 0;
 
 const keys = Object.create(null);
 const WALK = 6.5, RUN = 30, ACCEL = 12;
+// gravity world (noclip off): a jump clears the 4-ft railing with room to
+// spare; C sharpens a fall; the chasm has no floor at all, so a fall there
+// never ends — the storey wrap keeps the shaft endless below
+const GRAVITY = 22, JUMP_V = 8.8, FAST_FALL = 20;
+const STEP_UP = 0.55, STEP_DOWN = 0.65;
+// gliding: steering while airborne, weaker than flight — slower to answer and
+// capped below walking speed, so a fall can be nudged clear of a railing but
+// not flown home
+const AIR_ACCEL = 6, AIR_SPEED = 5.0;
 
 function flash(text, ms = 2600) {
   flashEl.textContent = text;
@@ -1736,6 +1748,8 @@ document.addEventListener('mousemove', (e) => {
 document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space') e.preventDefault();
+  // with gravity on, Space is a jump: one impulse per press, not a held climb
+  if (e.code === 'Space' && !noClip) jumpQueued = true;
   if (e.ctrlKey && e.code === 'KeyQ') {
     e.preventDefault();
     exitGame();
@@ -1747,6 +1761,9 @@ document.addEventListener('keydown', (e) => {
     ncState.textContent = noClip ? ' · NO-CLIP' : '';
     flash(noClip ? 'NO-CLIP ON — WALLS AND FLOORS ARE NO LONGER SOLID'
                  : 'NO-CLIP OFF — WALLS AND FLOORS ARE SOLID AGAIN');
+    // gravity resumes the moment no-clip lifts: drop from whatever height
+    // you hover at, instead of keeping any flight velocity
+    if (!noClip) { grounded = false; vel.y = 0; }
   }
   if (e.code === 'KeyL') {
     setLights(!lightsOn);
@@ -1778,10 +1795,11 @@ const target = new THREE.Vector3();
 
 function updatePlayer(dt) {
   const yaw = yawBase + yawMouse;
-  // free flight (noclip on, or floating over the chasm): W/S follow the full
-  // view direction, pitch included, so aiming up and pressing W climbs and
-  // S backs away; on the ground the same keys stay flat so walking walks
-  const freeFly = noClip || (pos.z > WING_A.rail && pos.z < WING_B.rail);
+  // free flight (noclip only): W/S follow the full view direction, pitch
+  // included, so aiming up and pressing W climbs and S backs away; with
+  // gravity on the same keys stay flat so walking walks, and the chasm is a
+  // drop rather than a glide
+  const freeFly = noClip;
   if (freeFly) {
     const cp = Math.cos(pitch);
     fwd.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
@@ -1796,16 +1814,21 @@ function updatePlayer(dt) {
   if (keys.KeyA) wish.sub(right);
   // C descends. L-CTRL was removed: on this machine its keydown reached the
   // page late (proven by the latency log), so it always felt delayed.
-  const vy = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0);
+  const vyFly = (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0);
   const speed = (keys.ShiftLeft || keys.ShiftRight) ? RUN : WALK;
-  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
   // horizontal motion eases in; vertical answers at once, and in free flight
   // the pitch component of W/S joins it so looking up and pressing W climbs
+  // Mid-air the same keys glide: weaker than flight, slower to answer and
+  // capped below walking speed
+  const gliding = !noClip && !grounded;
+  if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(gliding ? AIR_SPEED : speed);
   target.set(wish.x, 0, wish.z);
-  vel.lerp(target, 1 - Math.exp(-ACCEL * dt));
-  vel.y = vy * speed + wish.y;
+  target.y = vel.y;   // ease horizontally only: the jump's vertical velocity
+                      // must survive the lerp, not decay toward zero
+  vel.lerp(target, 1 - Math.exp(-(gliding ? AIR_ACCEL : ACCEL) * dt));
 
   if (noClip) {
+    vel.y = vyFly * speed + wish.y;
     pos.addScaledVector(vel, dt);
   } else {
     // axis-separated collision so you slide along walls instead of stopping;
@@ -1815,47 +1838,54 @@ function updatePlayer(dt) {
     if (!blocked(nx, pos.y, pos.z) && !stairQuery(nx, pos.z, feet).block) pos.x = nx; else vel.x = 0;
     const nz = pos.z + vel.z * dt;
     if (!blocked(pos.x, pos.y, nz) && !stairQuery(pos.x, nz, feet).block) pos.z = nz; else vel.z = 0;
-    const ny = pos.y + vel.y * dt;
-    // walking onto a flight follows its surface up and down; outside the
-    // pockets the storey band keeps you inside the corridor
+    // gravity world: a jump is one impulse per press, C sharpens a fall, and
+    // with no surface under the feet you simply keep falling
+    if (jumpQueued && grounded) { vel.y = JUMP_V; grounded = false; }
+    jumpQueued = false;
+    vel.y -= GRAVITY * dt;
+    if (keys.KeyC) vel.y -= FAST_FALL * dt;
+    // the surface underfoot: stair treads inside a pocket, the storey floor
+    // elsewhere, and nothing at all across the chasm
     const sq = stairQuery(pos.x, pos.z, feet);
-    if (sq.ground != null) {
-      // walking follows the surface; with a vertical key held you settle at
-      // eye level over the surface and never sink through it (noclip off);
-      // rising still flies free, which is what lets the stair shafts run past
-      // the top and bottom storeys
-      if (!vy) pos.y += (sq.ground + 1.65 - pos.y) * Math.min(1, 10 * dt);
-      else if (vy < 0) pos.y = Math.max(sq.ground + 1.65, ny);
-      // rising stops at the underside of whatever mass is overhead: with
-      // noclip off the stair mass is as solid as a wall or a floor
-      else pos.y = !stairQuery(pos.x, pos.z, ny - 1.65).block ? ny : pos.y;
-    } else if (pos.z > WING_A.rail && pos.z < WING_B.rail) {
-      // the chasm is open sky: no storey band and no height bounds — the
-      // vertical wraparound below recycles you through identical storeys,
-      // so rising or sinking never reaches an end
+    let ground = sq.ground != null ? sq.ground
+      : pos.z > WING_A.rail && pos.z < WING_B.rail ? null
+      : Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((feet + 0.1) / FLOOR_H))) * FLOOR_H;
+    // Tops of solid masses are standable too — a rail, a kiosk or a bed must
+    // be landed on, not landed through: a top counts when it sits at or just
+    // below the feet, so a jump coming down onto one catches on top
+    for (const c of COLLIDERS) {
+      if (pos.x > c.minX && pos.x < c.maxX && pos.z > c.minZ && pos.z < c.maxZ &&
+          c.maxY <= feet + 0.6 && (ground == null || c.maxY > ground))
+        ground = c.maxY;
+    }
+    // rising stops at ceilings: the corridor slab, the room plane inside a
+    // bed chamber, or the sloped soffit of a stair mass overhead
+    const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
+    const inRoom = lvl >= DETAIL_MIN && lvl <= DETAIL_MAX &&
+      CHAMBER_RECTS.some((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
+    const cap = inRoom ? 3.23 : 4.45;
+    let ny = pos.y + vel.y * dt;
+    if (vel.y > 0) {
+      if (ny > lvl * FLOOR_H + cap) { ny = lvl * FLOOR_H + cap; vel.y = 0; }
+      if (stairQuery(pos.x, pos.z, ny - 1.65).block) { ny = pos.y; vel.y = 0; }
+    }
+    if (ground == null) {
+      // open sky over the chasm: no storey band and no bottom — a fall here
+      // never ends; only gliding clear of a railing onto a floor stops it
+      grounded = false;
       pos.y = ny;
-    } else if (sq.inside) {
-      // stairwell pockets: the shaft void is open (the black liners above
-      // the top storey and below the bottom one swallow it, and the vertical
-      // wraparound recycles the player through it), but the flights are
-      // solid: sinking runs free down the void, rising stops at their
-      // underside
-      if (vy < 0) pos.y = ny;
-      else pos.y = !stairQuery(pos.x, pos.z, ny - 1.65).block ? ny : pos.y;
     } else {
-      // floors and ceilings: keep you inside your storey's corridor band.
-      // Sinking settles at standing eye height on the floor and lifts you to
-      // it the same frame if you are lower; rising stops just under the
-      // ceiling slab — its underside sits at floor + 4.5, and an eye any
-      // higher would sit inside the slab and look out over the ceiling.
-      // Inside a bed chamber the ceiling is the room's own plane at +3.28,
-      // so the cap drops to it there.
-      const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
-      const inRoom = lvl >= DETAIL_MIN && lvl <= DETAIL_MAX &&
-        CHAMBER_RECTS.some((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
-      const cap = inRoom ? 3.23 : 4.45;
-      if (vy < 0) pos.y = Math.max(lvl * FLOOR_H + 1.65, ny);
-      else pos.y = Math.max(lvl * FLOOR_H + 1.65, Math.min(lvl * FLOOR_H + cap, ny));
+      const standY = ground + 1.65;
+      if (grounded && standY < pos.y - STEP_DOWN) grounded = false;  // off the edge
+      if (grounded) {
+        pos.y = standY; vel.y = 0;            // on foot: follow steps and ramps
+      } else if (standY <= pos.y + 1e-6 && ny <= standY) {
+        pos.y = standY; vel.y = 0; grounded = true;                  // landed
+      } else if (vel.y <= 0 && standY > pos.y - 1e-6 && standY <= pos.y + STEP_UP) {
+        pos.y = standY; vel.y = 0; grounded = true;                  // stepped up
+      } else {
+        pos.y = ny;
+      }
     }
   }
   // stay inside the great building: wrap around the seam instead of stopping
@@ -1917,7 +1947,8 @@ renderer.setAnimationLoop(() => {
 window.__library = {
   setLights, scene, camera, renderer, THREE,
   setView: (y, p) => { yawBase = y; yawMouse = 0; pitch = p; },
-  setNoClip: (v) => { noClip = v; ncState.textContent = v ? ' · NO-CLIP' : ''; },
+  setNoClip: (v) => { noClip = v; ncState.textContent = v ? ' · NO-CLIP' : '';
+    if (!v) { grounded = false; vel.y = 0; } },
   state: () => ({ x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +(yawBase + yawMouse).toFixed(3), yawBase: +yawBase.toFixed(3), yawMouse: +yawMouse.toFixed(3), pitch: +pitch.toFixed(3), noClip }),
   stairQuery,
   probe: (x, y, z) => COLLIDERS.map((c, i) => ({ i, ...c })).filter((c) =>
