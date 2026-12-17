@@ -13,6 +13,9 @@ Z_OLD/
 # stray debug screenshots at the repo root (game assets live in library-3d/)
 /*.png
 
+# machine-specific dev helper scripts (e.g. kill-http-servers.ps1) stay local
+*.ps1
+
 # book source material: the epub and its extracted text/chapters
 # (source reference only; not needed to run the game)
 /*.epub
