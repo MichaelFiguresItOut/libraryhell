@@ -100,6 +100,20 @@ const DOOR_IN1 = 3.4;
 const WING_A = { back: -WING_DEPTH, front: 0, rail: -0.05, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
 const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + 0.05, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
 
+// Bed-chamber footprints, one per break per side: the rooms are only 3.3 m
+// tall with their ceiling plane at +3.28, so the vertical clamp has to drop
+// to them inside the room instead of the 4.5 m storey ceiling. Same bounds
+// the build loop uses (rx = break x, z from the shelf wall to -10.7 mirrored).
+const CHAMBER_RECTS = [];
+for (const bx of BREAKS) {
+  for (const side of [1, -1]) {
+    const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
+    const zFront = mir(WING_A.shelf - 0.24), zBack = mir(-10.7);
+    CHAMBER_RECTS.push({ x0: bx - 3.5, x1: bx + 3.5,
+                         z0: Math.min(zFront, zBack), z1: Math.max(zFront, zBack) });
+  }
+}
+
 const SPAWN = new THREE.Vector3(0, 1.65, -1.8);    // where the protagonist awoke
 const SPAWN_YAW = -Math.PI / 2;                    // facing down the corridor (+x)
 
@@ -1726,10 +1740,17 @@ function updatePlayer(dt) {
     } else {
       // floors and ceilings: keep you inside your storey's corridor band.
       // Sinking settles at standing eye height on the floor and lifts you to
-      // it the same frame if you are lower; rising stays inside the band.
+      // it the same frame if you are lower; rising stops just under the
+      // ceiling slab — its underside sits at floor + 4.5, and an eye any
+      // higher would sit inside the slab and look out over the ceiling.
+      // Inside a bed chamber the ceiling is the room's own plane at +3.28,
+      // so the cap drops to it there.
       const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
+      const inRoom = lvl >= DETAIL_MIN && lvl <= DETAIL_MAX &&
+        CHAMBER_RECTS.some((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
+      const cap = inRoom ? 3.23 : 4.45;
       if (vy < 0) pos.y = Math.max(lvl * FLOOR_H + 1.65, ny);
-      else pos.y = Math.max(lvl * FLOOR_H + 1.65, Math.min(lvl * FLOOR_H + 4.65, ny));
+      else pos.y = Math.max(lvl * FLOOR_H + 1.65, Math.min(lvl * FLOOR_H + cap, ny));
     }
   }
   // stay inside the great building: wrap around the seam instead of stopping
