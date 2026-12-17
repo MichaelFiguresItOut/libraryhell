@@ -380,6 +380,7 @@ const matExitBlank = new THREE.MeshStandardMaterial({ color: 0x04180c, roughness
 const matMattress = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.92 });
 const matPaper = new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.95 });
 const matSoap = new THREE.MeshStandardMaterial({ color: 0xcfe0da, roughness: 0.4 });
+const matCurtain = new THREE.MeshStandardMaterial({ color: 0xd8e4e6, roughness: 0.9, side: THREE.DoubleSide });
 const matPillow   = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.95 });
 const matMirror   = new THREE.MeshStandardMaterial({ color: 0xa8b8c4, roughness: 0.25, metalness: 0.6, emissive: 0x1a2228, emissiveIntensity: 0.6 });
 // chamber ceiling: reads as dimly lit plaster while the lights are on,
@@ -922,6 +923,13 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
   const tpGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.11, 12);
   const bottleGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.18, 12);
   const stemGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.07, 8);
+  // shower curtain: a pleated strip (6 folds across the width)
+  const curtainGeo = new THREE.PlaneGeometry(1.2, 1.85, 24, 1);
+  for (let i = 0; i < curtainGeo.attributes.position.count; i++) {
+    const p = curtainGeo.attributes.position;
+    p.setZ(i, Math.sin((p.getX(i) / 1.2) * Math.PI * 12) * 0.045);
+  }
+  curtainGeo.computeVertexNormals();
   const roomFloorGeo = new THREE.PlaneGeometry(7, zdA);
   const roomCeilGeo = new THREE.PlaneGeometry(7, zdA);
 
@@ -1009,9 +1017,8 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('fountainped', 'fountain', unitBox, matKiosk, rx + 1.3, y0 + 0.5, mir(WING_A.shelf - 0.74), { sx: 0.3, sy: 1.0, sz: 0.3 });
           addIM('fountainbasin', 'fountain', basinGeo, matKiosk, rx + 1.3, y0 + 1.04, mir(WING_A.shelf - 0.74));
 
-          // --- the attached bathroom: spacious, with a shower, a sink and a
-          // generous full-length mirror on the wall opposite the sink — and, per
-          // the story, no necessities of any kind
+          // --- the attached bathroom: spacious, with a curtained shower, a sink
+          // and a generous full-length mirror on the wall opposite the sink
           const bz0 = mir(-8.5), bz1 = mir(-10.7);
           const bzc = (bz0 + bz1) / 2, bzd = Math.abs(bz1 - bz0);
           // front wall with the doorway at its left end
@@ -1023,22 +1030,34 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-10.0), { sx: 1.2, sy: 0.12, sz: 1.2 });
           addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-10.3), { sx: 0.35, sy: 0.05, sz: 0.05 });
           addIM('bathhead', 'chamber', headGeo, matRail, rx + 3.15, y0 + 2.08, mir(-10.3));
-          // pedestal sink on the left wall, the mirror opposite it on the right
-          addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 1.3, y0 + 0.42, mir(-9.4), { sx: 0.24, sy: 0.84, sz: 0.24 });
-          addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 1.3, y0 + 0.89, mir(-9.4));
-          addIM('mirror', 'mirror', unitBox, matMirror, rx + 3.33, y0 + 1.5, mir(-9.4), { sx: 0.03, sy: 1.7, sz: 1.0 });
+          // pedestal sink under the paper-goods shelf on the left wall, the
+          // mirror opposite it on the right — clear of the curtain line
+          addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 1.3, y0 + 0.42, mir(-9.0), { sx: 0.24, sy: 0.84, sz: 0.24 });
+          addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 1.3, y0 + 0.89, mir(-9.0));
+          addIM('mirror', 'mirror', unitBox, matMirror, rx + 3.33, y0 + 1.5, mir(-8.95), { sx: 0.03, sy: 1.7, sz: 1.0 });
           // the paper goods the story lists: toilet paper, tissue and soap in a
           // pump bottle (but no toothbrushes or razors)
           addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 1.12, y0 + 1.15, mir(-9.0), { sx: 0.2, sy: 0.04, sz: 0.4 });
           addIM('soap', 'door', bottleGeo, matSoap, rx + 1.12, y0 + 1.26, mir(-9.12));
           addIM('stem', 'door', stemGeo, matKiosk, rx + 1.12, y0 + 1.38, mir(-9.12));
           addIM('spout', 'door', unitBox, matKiosk, rx + 1.15, y0 + 1.41, mir(-9.12), { sx: 0.08, sy: 0.015, sz: 0.015 });
-          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.21, mir(-8.86), { sx: 0.12, sy: 0.07, sz: 0.2 });
-          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.27, mir(-8.86), { sx: 0.05, sy: 0.06, sz: 0.09 });
-          const bin = bz0 < CHASM_W / 2 ? -1 : 1;   // which way into the bathroom
-          addIM('doorkiosk', 'door', unitBox, matKiosk, rx + 2.6, y0 + 0.8, bz0 + bin * 0.1, { sx: 0.04, sy: 0.04, sz: 0.1 });
-          addIM('tpr', 'door', tpGeo, matPaper, rx + 2.6, y0 + 0.75, bz0 + bin * 0.13, { rz: Math.PI / 2 });
-          addIM('paper', 'door', unitBox, matPaper, rx + 2.6, y0 + 0.66, bz0 + bin * 0.18, { sx: 0.1, sy: 0.12, sz: 0.01 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.21, mir(-8.95), { sx: 0.12, sy: 0.07, sz: 0.2 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 1.12, y0 + 1.27, mir(-8.95), { sx: 0.05, sy: 0.06, sz: 0.09 });
+          // toilet on the back wall, facing into the room
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.72, mir(-10.45), { sx: 0.42, sy: 0.4, sz: 0.18 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.94, mir(-10.45), { sx: 0.44, sy: 0.04, sz: 0.2 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.38, mir(-10.1), { sx: 0.36, sy: 0.16, sz: 0.5 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.48, mir(-10.1), { sx: 0.38, sy: 0.04, sz: 0.52 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.15, mir(-10.1), { sx: 0.22, sy: 0.3, sz: 0.3 });
+          // curtain drawn across the shower's two open sides
+          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.7, y0 + 2.02, mir(-9.45), { sx: 1.24, sy: 0.03, sz: 0.03 });
+          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.15, y0 + 2.02, mir(-10.0), { sx: 0.03, sy: 0.03, sz: 1.24 });
+          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.7, y0 + 1.08, mir(-9.45));
+          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.15, y0 + 1.08, mir(-10.0), { ry: rym(Math.PI / 2) });
+          // toilet paper on a bracket beside the toilet, on the left wall
+          addIM('doorkiosk', 'chamber', unitBox, matKiosk, rx + 1.1, y0 + 0.8, mir(-10.2), { sx: 0.1, sy: 0.04, sz: 0.04 });
+          addIM('tpr', 'chamber', tpGeo, matPaper, rx + 1.16, y0 + 0.75, mir(-10.2), { rx: Math.PI / 2 });
+          addIM('paper', 'chamber', unitBox, matPaper, rx + 1.23, y0 + 0.66, mir(-10.2), { sx: 0.01, sy: 0.12, sz: 0.1 });
 
         }
       }
@@ -1533,7 +1552,7 @@ const LOOK_TEXT = {
   exit: ['THE EXIT SIGN', 'The only light visible was a faint greenish glow coming out of the room with the beds. The source of the light turned out to be a dimly lit exit sign facing into the room.'],
   kiosk: ['THE FOOD KIOSK', 'The food kiosk will provide whatever you would like to eat. Just ask for it. … In front of every clock in the hallway was a small kiosk near the railing.'],
   bed: ['THE BEDS', 'I peered into the closest and found it led to a small chamber furnished with seven neatly made beds, the frame being constructed of the same metal that fashioned the railing. On each bed was a mattress, fitted sheets, pillow, a blanket, and a smock identical to the one I was wearing.'],
-  chamber: ['THE CHAMBER', 'Attached to the little bedroom was a spacious bathroom with a shower, sink, and a generous full-length mirror on the wall opposite the sink. There were no necessities like toothbrushes or razors of any kind.'],
+  chamber: ['THE CHAMBER', 'Attached to the little bedroom was a spacious bathroom with a shower, sink, and a generous full-length mirror on the wall opposite the sink. There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
   fountain: ['THE FOUNTAIN', 'There was also a drinking fountain near the entrance. … I decided to try to see if I could get a glass of warm milk to help me sleep.'],
   mirror: ['THE MIRROR', 'I looked in the mirror and discovered not the gaunt, forty-five-year-old dying-of-cancer me that stared back from the glass the last time I looked at my reflection, but a fit version of my twenty-five-year-old self.'],
   door: ['THE DOOR', 'There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
