@@ -12,8 +12,12 @@ and opens your browser), or manually:
 
 ```
 cd library-3d
-python -m http.server 8787
+python server.py
 ```
+
+(`server.py` is a plain static server with one extra: a `/__exit` route the
+in-game `Ctrl-Q` calls so quitting also shuts the server down. Plain
+`python -m http.server 8787` still works; `Ctrl-Q` just can't close it.)
 
 then open <http://localhost:8787/>.
 
@@ -24,20 +28,20 @@ then open <http://localhost:8787/>.
 | `W` / `S`           | walk forward / back                 |
 | `A` / `D`           | strafe left / right                 |
 | Mouse (hold + drag) | turn freely (360° and beyond), pitch ±90° |
-| `F`                 | examine what the mouse points at — a line from the book |
+| `E`                 | examine what the mouse points at — a line from the book |
 | `Space`             | fly up                              |
 | `C`                 | fly down                              |
 | `Shift`             | hurry (roughly 4.5× walking speed)  |
-| `L`                 | no-clip on / off                    |
-| `K`                 | lights out (10 p.m.) / lights on (6 a.m.) |
-| `Enter`             | return to spawn — where you awoke   |
+| `V`                 | no-clip on / off                    |
+| `L`                 | lights out (10 p.m.) / lights on (6 a.m.) — the wall clock's hands follow |
+| `0`                 | back to the title                   |
 | `H`                 | hide/show help card and HUD         |
-| `Esc`, click, `Ctrl-C` | leave the game (back to title)   |
+| `Ctrl-Q`            | exit — closes the server and the browser tab |
 
 > **Mouse bounds.** There is no pointer capture: looking always means holding
 > the left button and dragging inside the window, so the mouse can never spin
-> the camera past the browser window, and a plain click (or `Esc`, or
-> `Ctrl-C`) always brings the title screen back.
+> the camera past the browser window, and the title screen comes back only
+> on the `0` key (clicking it re-enters the library).
 >
 > **Free flight.** With no-clip on — or while floating over the chasm —
 > `W`/`S` move along wherever the mouse points, pitch included: aim up and
@@ -45,7 +49,7 @@ then open <http://localhost:8787/>.
 > the same keys walk flat, as before.
 >
 > **No-clip.** By default walls, floors, railings and chamber walls are
-> solid. `L` toggles no-clip so you can pass through them; the HUD shows
+> solid. `V` toggles no-clip so you can pass through them; the HUD shows
 > `· NO-CLIP` while it is on.
 
 ## What's in the scene (and where it comes from in the book)
@@ -75,7 +79,8 @@ then open <http://localhost:8787/>.
   is mounted on the panel, mirrored onto **both blocks** of the prison so the
   chambers line up across the chasm:
   - the **2-metre round clock** (*"almost two meters in diameter"*) with
-    large black hands (stopped at 6 o'clock, the hour the lights came on) and
+    large black hands (stopped at 6 o'clock, the hour the lights came on;
+    they swing to ten when the lights go out) and
     the digital readout **YEAR 0000000 / DAY 1** on a small glowing plate
     **underneath the face**;
   - the **food kiosk** near the panel (*"whatever you would like to eat.
@@ -118,11 +123,11 @@ then open <http://localhost:8787/>.
   edges, thick white pages. Rendered as instanced shelf bays with
   procedurally generated spine textures, backed by a dark shelf wall so the
   bays read as one continuous run.
-- **Lights out** — press `K`: the fluorescents die (they go out around
-  10 p.m.) and the only light is the faint greenish glow of the exit signs
-  facing out of the bed chambers, exactly as on the protagonist's first
-  night. (`L` toggles no-clip.)
-- **Reading the stacks** — aiming at the shelves and pressing `F` shows the
+- **Lights out** — press `L`: the fluorescents die (they go out around
+  10 p.m.), the wall clocks' hands swing to ten, and the only light is the
+  faint greenish glow of the exit signs facing out of the bed chambers,
+  exactly as on the protagonist's first night. (`V` toggles no-clip.)
+- **Reading the stacks** — aiming at the shelves and pressing `E` shows the
   volume's own text, chosen deterministically from the hit point: for almost
   every book, the "sea of gibberish" (*"each page was a solid block of
   text... complete gibberish"*) with a volume and page number; now and then
@@ -162,7 +167,7 @@ that period or sit beyond the fog line** (FogExp2 density 0.006 ≈ 300 m).
 
 - The library is big (1.6 km corridor, 145 stacked storeys of which 23 are
   fully furnished, two wings), not infinite.
-- Walls, floors, railings and chamber walls are solid; `L` toggles no-clip
+- Walls, floors, railings and chamber walls are solid; `V` toggles no-clip
   if you want to fly above the railing into the fog.
 - The facade storeys above and below the detailed band are shell only —
   no chambers, stairs or colliders — but they read as the same matching

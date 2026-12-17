@@ -16,4 +16,5 @@ Z_OLD/
 # book source material: the epub and its extracted text/chapters
 # (source reference only; not needed to run the game)
 /*.epub
-extracted/
+extracted/__pycache__/
+__pycache__/

@@ -229,9 +229,10 @@ function texBooks() {
   return toTexture(c);
 }
 
-// The big round wall clock: cream face, large black hands (six o'clock — the
-// hour the lights came on), digital readout in the center of the face.
-function texClock() {
+// The big round wall clock: cream face, large black hands. `hourA` is the
+// hour-hand angle, clockwise from 12 (Math.PI = six o'clock, -PI/3 = ten).
+// The day clock stops at six, the night one at ten; setLights swaps the map.
+function texClock(hourA) {
   const [c, g] = makeCanvas(512, 512);
   g.fillStyle = '#0f0c09'; g.fillRect(0, 0, 512, 512);
   g.fillStyle = '#ece3cd';
@@ -249,8 +250,10 @@ function texClock() {
     g.stroke();
   }
   g.strokeStyle = '#141210'; g.lineCap = 'round';
-  g.lineWidth = 15;                                          // hour hand at 6
-  g.beginPath(); g.moveTo(256, 256); g.lineTo(256, 372); g.stroke();
+  g.lineWidth = 15;                                          // hour hand
+  g.beginPath(); g.moveTo(256, 256);
+  g.lineTo(256 + Math.sin(hourA) * 116, 256 - Math.cos(hourA) * 116);
+  g.stroke();
   g.lineWidth = 9;                                           // minute at 12
   g.beginPath(); g.moveTo(256, 256); g.lineTo(256, 78); g.stroke();
   g.fillStyle = '#141210';
@@ -356,7 +359,14 @@ const matPlaster  = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness:
 const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.7, metalness: 0.25 });
 const matRail     = new THREE.MeshStandardMaterial({ color: 0x77402e, roughness: 0.58, metalness: 0.45 });
 const matFixture  = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, emissive: 0xfff3da, emissiveIntensity: 1.5, roughness: 0.4 });
-const matClock    = new THREE.MeshStandardMaterial({ map: texClock(), roughness: 0.55 });
+const texClockDay   = texClock(Math.PI);
+const texClockNight = texClock(-Math.PI / 3);
+const matClock    = new THREE.MeshStandardMaterial({ map: texClockDay, roughness: 0.55 });
+// radium-style: with the lights out the face glows faintly so the hands
+// (and their swing to ten o'clock) stay readable in the dark corridor
+matClock.emissive = new THREE.Color(0xffffff);
+matClock.emissiveMap = texClockDay;
+matClock.emissiveIntensity = 0;
 const matReadout  = new THREE.MeshStandardMaterial({ map: texReadout(), emissive: 0xff4136, emissiveIntensity: 0.55, emissiveMap: texReadout(), roughness: 0.5 });
 const matSlotInk  = new THREE.MeshLambertMaterial({ color: 0x070707 });
 // signs read like speed-limit signage: a reflective sheeting background
@@ -1244,7 +1254,7 @@ dustMat.onBeforeCompile = (sh) => {
 };
 const dust = new THREE.Points(dustGeo, dustMat);
 dust.frustumCulled = false;
-dust.raycast = () => {};              // never intercept the F inspect ray
+dust.raycast = () => {};              // never intercept the E inspect ray
 scene.add(dust);
 
 /* ------------------------------------------------------------ day / night */
@@ -1282,6 +1292,9 @@ function setLights(on) {
     lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
   }
   matRoomCeil.emissiveIntensity = on ? 0.5 : 0.04;
+  matClock.map = matClock.emissiveMap = on ? texClockDay : texClockNight;
+  matClock.emissiveIntensity = on ? 0 : 0.35;        // hands follow the hour
+  matClock.needsUpdate = true;
   glowLevel = on ? 0.9 : 2.2;
   applyFixtureMode();
 }
@@ -1463,7 +1476,7 @@ function blocked(x, y, z) {
   return false;
 }
 
-/* ------------------------------------------------------------- F inspect ---
+/* ------------------------------------------------------------- E inspect ---
    Pressing F describes whatever the mouse points at, in Peck's own words.
    Objects carry a userData.look tag set where they are built; anything
    untagged falls back to a position guess, and a ray that leaves the
@@ -1479,7 +1492,7 @@ let inspectTimer = 0;
 // depends on where (and which bay) you aim, so neighbouring books differ.
 // The books in this library are not the novel: per the story their pages are
 // “a sea of gibberish”, with the occasional island of coherent sentence that
-// a prisoner has found (the Most Significant Texts). F-inspect shows the
+// a prisoner has found (the Most Significant Texts). E-inspect shows the
 // volume's own text: deterministic gibberish per shelf position, and now and
 // then one of the coherent sentences the characters actually found.
 const BOOK_MST = [
@@ -1583,7 +1596,7 @@ const ncState = document.getElementById('ncstate');
 
 const pos = SPAWN.clone();
 const vel = new THREE.Vector3();
-// yawBase is reset by respawn(); yawMouse is the (unbounded) mouse turn
+// yawMouse is the (unbounded) mouse turn
 // on top of it, so dragging can spin the view a full circle and beyond.
 let yawBase = SPAWN_YAW, yawMouse = 0, pitch = -0.02;
 let noClip = false;
@@ -1600,16 +1613,9 @@ function flash(text, ms = 2600) {
   flashTimer = setTimeout(() => flashEl.classList.remove('show'), ms);
 }
 
-function respawn() {
-  pos.copy(SPAWN);
-  vel.set(0, 0, 0);
-  yawBase = SPAWN_YAW; yawMouse = 0; pitch = -0.02;
-  flash('YOU ARE BACK WHERE YOU AWOKE — YEAR 0000000, DAY 1');
-}
-
 /* No pointer lock anywhere: looking means holding the left button and
    dragging inside the window. The mouse can therefore never drive the camera
-   past the browser window, and a plain click always returns to the title. */
+   past the browser window. The title screen comes back only on the 0 key. */
 const LOOK_SENS = 0.0022;
 const PITCH_LIM = Math.PI / 2;   // straight up / straight down
 const MAX_DELTA = 120;           // ignore huge jumps, e.g. re-entering window
@@ -1622,6 +1628,19 @@ function startGame() {
   }
 }
 
+// Ctrl-Q quits for real: ask the local server (server.py) to exit, then close
+// the tab. Browsers may refuse window.close() on tabs they did not open; if we
+// are still here afterwards, the overlay says the session is over.
+function exitGame() {
+  // sendBeacon, not fetch: the beacon survives the unload that window.close()
+  // starts, so the server always hears about it
+  navigator.sendBeacon('__exit');
+  window.close();
+  setTimeout(() => {
+    exitToOverlay('SESSION ENDED — SERVER CLOSED, YOU CAN CLOSE THIS TAB');
+  }, 400);
+}
+
 function exitToOverlay(msg) {
   overlay.classList.remove('hidden');
   enterPrompt.textContent = 'CLICK TO RESUME';
@@ -1632,22 +1651,13 @@ function exitToOverlay(msg) {
 
 overlay.addEventListener('click', startGame);
 
-let dragging = false, lastMX = 0, lastMY = 0, downMX = 0, downMY = 0, downT = 0;
+let dragging = false, lastMX = 0, lastMY = 0;
 document.addEventListener('mousedown', (e) => {
   if (!overlay.classList.contains('hidden')) return;
   dragging = true;
-  lastMX = downMX = e.clientX; lastMY = downMY = e.clientY;
-  downT = performance.now();
+  lastMX = e.clientX; lastMY = e.clientY;
 });
-document.addEventListener('mouseup', (e) => {
-  const wasDragging = dragging;
-  dragging = false;
-  // a click without a real drag returns to the title screen: one way out
-  if (wasDragging && Math.hypot(e.clientX - downMX, e.clientY - downMY) < 6 &&
-      performance.now() - downT < 400) {
-    exitToOverlay('GAME PAUSED — CLICK TO RETURN');
-  }
-});
+document.addEventListener('mouseup', () => { dragging = false; });
 document.addEventListener('mousemove', (e) => {
   if (!dragging) return;
   if (e.buttons === 0) { dragging = false; return; }  // released outside window
@@ -1661,25 +1671,24 @@ document.addEventListener('mousemove', (e) => {
 
 document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
-  if (e.code === 'Space' || e.code === 'Enter') e.preventDefault();
-  if (e.ctrlKey && e.code === 'KeyC') {
+  if (e.code === 'Space') e.preventDefault();
+  if (e.ctrlKey && e.code === 'KeyQ') {
     e.preventDefault();
-    exitToOverlay('GAME EXITED — CLICK TO RETURN');
+    exitGame();
     return;
   }
-  if (e.code === 'Enter') respawn();
-  if (e.code === 'Escape') exitToOverlay('GAME PAUSED — CLICK TO RETURN');
-  if (e.code === 'KeyL') {
+  if (e.code === 'Digit0' || e.code === 'Numpad0') exitToOverlay('BACK TO THE TITLE');
+  if (e.code === 'KeyV') {
     noClip = !noClip;
     ncState.textContent = noClip ? ' · NO-CLIP' : '';
     flash(noClip ? 'NO-CLIP ON — WALLS AND FLOORS ARE NO LONGER SOLID'
                  : 'NO-CLIP OFF — WALLS AND FLOORS ARE SOLID AGAIN');
   }
-  if (e.code === 'KeyK') {
+  if (e.code === 'KeyL') {
     setLights(!lightsOn);
     flash(lightsOn ? 'THE LIGHTS COME ON — 6:00 A.M.' : 'THE LIGHTS GO OUT — 10:00 P.M.');
   }
-  if (e.code === 'KeyF') inspect();
+  if (e.code === 'KeyE') inspect();
   // H hides the whole UI: the help card and the top HUD strip together
   if (e.code === 'KeyH') { helpEl.classList.toggle('hidden'); hudEl.classList.toggle('hidden'); }
 });
@@ -1841,7 +1850,7 @@ renderer.setAnimationLoop(() => {
 /* ---------------------------------------------------------------- debug hooks */
 
 window.__library = {
-  setLights, respawn, scene, camera, renderer, THREE,
+  setLights, scene, camera, renderer, THREE,
   setView: (y, p) => { yawBase = y; yawMouse = 0; pitch = p; },
   setNoClip: (v) => { noClip = v; ncState.textContent = v ? ' · NO-CLIP' : ''; },
   state: () => ({ x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +(yawBase + yawMouse).toFixed(3), yawBase: +yawBase.toFixed(3), yawMouse: +yawMouse.toFixed(3), pitch: +pitch.toFixed(3), noClip }),
