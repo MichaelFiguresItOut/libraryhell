@@ -134,17 +134,12 @@ const BREAK_W = 3.6;                               // width of the gap
 // readout, sign, slot) mount on it and the chamber entrance is an opening
 // at its right end
 const PANEL_HALF = 3.4;
-// distance from a break to the inner edge of the first book bay beside it:
-// the panel and its doorway jamb run out to this so no void strip is left
-// between the break furniture and the shelves
-const BOOK_EDGE = (() => {
-  for (let k = 0; ; k++) {
-    const c = k * BAY_PITCH;
-    let blocked = false;
-    for (const bx of BREAKS) if (Math.abs(c - bx) < PANEL_HALF + BAY_PITCH / 2 - 0.01) { blocked = true; break; }
-    if (!blocked) return c - BAY_W / 2;
-  }
-})();
+// The break panel must STOP at the inner book bays, not reach into them: a
+// panel front stacked on a book front z-fights into a pale shimmering band
+// over half of each innermost bookcase. The two inner faces are not mirror
+// images (the east row is buried one BURY past the chamber wall, the west
+// row's end falls on its own bay grid), so the panel edges are derived from
+// the run placement in BREAK_EDGE_W / BREAK_EDGE_E below, next to BURY.
 const DOOR_IN0 = 1.7;                              // entrance opening offsets
 const DOOR_IN1 = 3.4;
 const FOOT = 0.3048;                               // one foot, for head raises
@@ -520,6 +515,18 @@ const STAIR_HW = BAY_W;   // opening half-width: two bays = 3.6 m
 // where the rows meet each stairwell pocket (run tail west of it, run head
 // east of it); the full-height flush plaster piers straddle those planes.
 const BURY = 0.07;                                  // run-end bury into trim
+// Break-panel inner edges, taken from where the shelf runs actually place
+// their bays so the panel butts the books instead of stacking a coplanar
+// front on them. East: the run beside a break always starts buried one BURY
+// past the chamber wall (westZone 'chamber'), so its first book face lands
+// at PANEL_HALF + 2*BURY + DIV_W and the panel edge stops exactly there.
+// West: the run's rowEnd never passes r.re = -PANEL_HALF, so its last book
+// face is at most PANEL_HALF + DIV_W inboard; the edge stops a centimetre
+// short of that worst case so a row ending exactly on the chamber wall can
+// never stack its divider face on the panel edge. The run-end carpentry and
+// the closing pier carry the shallow reveal between edge and books.
+const BREAK_EDGE_E = PANEL_HALF + 2 * BURY + DIV_W;
+const BREAK_EDGE_W = PANEL_HALF + DIV_W - 0.01;
 const ZONE_CH = PANEL_HALF;                         // chamber half-span
 const ZONE_ST = STAIR_HW + 0.2;                     // stairwell pocket half-span
 const SHELF_RUNS = (() => {
@@ -645,7 +652,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         gaps.push([Math.max(capW, m - STAIR_HW - 0.2) - 0.01,
           Math.min(capE, m + STAIR_HW + 0.2) + 0.01]);
       }
-      for (const b of BREAKS) gaps.push([b - BOOK_EDGE, b + DOOR_IN1]);
+      for (const b of BREAKS) gaps.push([b - BREAK_EDGE_W, b + BREAK_EDGE_E]);
       gaps.sort((p, q) => p[0] - q[0]);
       let cx0 = -CORRIDOR_LEN / 2;
       for (const [g0, g1] of gaps) {
@@ -654,8 +661,8 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       }
       if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, bandY, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
       for (const b of BREAKS) {
-        clefs.add(b + (DOOR_IN1 - BOOK_EDGE) / 2, y0 + (3.3 + FLOOR_H) / 2, cz,
-          DOOR_IN1 + BOOK_EDGE, FLOOR_H - 3.3, 0.34);
+        clefs.add(b + (BREAK_EDGE_E - BREAK_EDGE_W) / 2, y0 + (3.3 + FLOOR_H) / 2, cz,
+          BREAK_EDGE_W + BREAK_EDGE_E, FLOOR_H - 3.3, 0.34);
       }
     }
   }
@@ -1198,22 +1205,22 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 
         // solid panel closing each break, flush with the shelf wall: the
         // fixtures mount on it and the chamber entrance is an opening at its
-        // right end. The panel reaches the first book bay on the left and a
-        // matching jamb closes the strip between the doorway and the first
-        // book bay on the right, so the wall runs book-plaster-book with no
-        // dark void strips
+        // right end. The panel stops at the inner book bays (BREAK_EDGE_W/E)
+        // on both sides and a matching jamb closes the strip between the
+        // doorway and the first book bay, so the wall runs book-plaster-book
+        // with no dark void strips
         const zPanel = side > 0 ? WING_A.shelf : WING_B.shelf;
         // 0.48 deep puts the front ON the clerestory band plane (-3.60) so
         // panel and band read as one continuous plaster surface. The band's
         // lower course is omitted over the panel span (see the clefs gaps),
-        // so the two coplanar fronts butt instead of overlapping, and the
-        // front still sits 4 cm behind the spines: a panel that reached into
-        // a book run at the old depth sat coplanar with them and z-fought
-        // into a pale shimmering band down the row.
-        panels.add(bx + (DOOR_IN0 - BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE + DOOR_IN0, 3.3, 0.48);
-        panels.add(bx + (DOOR_IN1 + BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE - DOOR_IN1, 3.3, 0.48);
+        // so the two coplanar fronts butt instead of overlapping. The panel
+        // butts the inner book faces instead of reaching into the bays: an
+        // overlapping panel front sat coplanar with the spines and z-fought
+        // into a pale shimmering band over half of each inner bookcase.
+        panels.add(bx + (DOOR_IN0 - BREAK_EDGE_W) / 2, y0 + 1.65, zPanel,
+          BREAK_EDGE_W + DOOR_IN0, 3.3, 0.48);
+        panels.add(bx + (DOOR_IN1 + BREAK_EDGE_E) / 2, y0 + 1.65, zPanel,
+          BREAK_EDGE_E - DOOR_IN1, 3.3, 0.48);
 
         // Plaster header over the entrance: without it the opening ran the
         // full panel height and the unlit chamber ceiling showed through its
