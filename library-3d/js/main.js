@@ -1399,7 +1399,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // mirror opposite it on the LEFT wall
           addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-11.3), { sx: 0.24, sy: 0.84, sz: 0.24 });
           addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-11.3));
-          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.5, mir(-12.3), { sx: 0.03, sy: 1.7, sz: 1.0 });
+          // full-length mirror: bottom edge 6 in (0.15 m) off the floor, top
+          // edge where the old half-height glass ended
+          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.25, mir(-12.3), { sx: 0.03, sy: 2.2, sz: 1.0 });
           // the paper goods the story lists: toilet paper, tissue and soap in
           // a pump bottle (but no toothbrushes or razors)
           addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-11.3), { sx: 0.2, sy: 0.04, sz: 0.4 });
