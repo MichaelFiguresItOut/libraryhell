@@ -446,7 +446,6 @@ const matRoomCeil = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness:
 // door-lintel soffit: plaster colour like matRoomCeil but a gentler emissive
 // floor, so the lintel's unlit underside doesn't read as a black wedge above
 // the doorway (setLights keeps it in step with the room ceilings)
-const matSoffit = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, emissive: 0x7a746a, emissiveIntensity: 0.25 });
 const matSmock    = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.94 });
 const matBlanket  = new THREE.MeshStandardMaterial({ color: 0x6d6a5e, roughness: 0.95 });
 const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness: 0.92 });
@@ -1276,13 +1275,16 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // back plane the chamber wall front and the panel back face stacked
           // coplanar and z-fought into a vertical sliver at the corner, so the
           // wall front must bury into the panel solid, not land on its face.
-          // Inner faces sit at +/-3.3 so the bookcase run-end caps (which stop
-          // 7 cm proud of the old -3.4 inner face) bury inside the wall solid
-          // instead of standing as a z-fighting fin in the room corner.
+          // The west inner face sits at -3.3 so the bookcase run-end caps
+          // (which stop 7 cm proud) bury inside the wall solid instead of
+          // standing as a z-fighting fin in the room corner. The east inner
+          // face sits at +3.4, flush with the entrance doorway's right jamb:
+          // at the old 3.3 the room wall stood 10 cm inboard of the doorway,
+          // so past the jamb it read as a bump-out ridge in the reveal.
           const rx = bx, zFront = mir(WING_A.shelf - 0.20), zBack = mir(-10.7);
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
           addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
           addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, zBack, { sx: 7.2, sy: 3.3, sz: 0.2 });
           addIM('rfloor', 'chamber', roomFloorGeo, matCarpet, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });
@@ -1343,11 +1345,12 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // and a generous full-length mirror on the wall opposite the sink
           const bz0 = mir(-8.5), bz1 = mir(-10.7);
           const bzc = (bz0 + bz1) / 2, bzd = Math.abs(bz1 - bz0);
-          // front wall with the doorway at its left end
-          // doorway moved to the RIGHT end of the front wall (was the left end):
-          // solid segment now fills the left, opening sits over the right bay
+          // front wall with the doorway at its right end: solid segment fills
+          // the left, opening sits over the right bay. The header is plain
+          // plaster so it matches the rest of the chamber wall (the old soffit
+          // material carried an emissive glow that read as a different colour)
           addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.65, y0 + 1.65, bz0, { sx: 1.3, sy: 3.3, sz: 0.12 });
-          addIM('chsoffit', 'chamber', unitBox, matSoffit, rx + 2.9, y0 + 2.7, bz0, { sx: 1.2, sy: 1.2, sz: 0.12 });
+          addIM('chsoffit', 'chamber', unitBox, matPlaster, rx + 2.9, y0 + 2.7, bz0, { sx: 1.2, sy: 1.2, sz: 0.12 });
           addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.0, y0 + 1.65, bzc, { sx: 0.12, sy: 3.3, sz: bzd });
           // shower in the far corner: tray, arm and head
           addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-10.0), { sx: 1.2, sy: 0.12, sz: 1.2 });
@@ -1679,7 +1682,6 @@ function setLights(on) {
     lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
   }
   matRoomCeil.emissiveIntensity = on ? 0.5 : 0.04;
-  matSoffit.emissiveIntensity = on ? 0.25 : 0.02;
   matClock.map = matClock.emissiveMap = on ? texClockDay : texClockNight;
   matClock.emissiveIntensity = on ? 0 : 0.35;        // hands follow the hour
   matClock.needsUpdate = true;
