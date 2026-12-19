@@ -632,9 +632,12 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       const bandY = y0 + (SHELF_H + FLOOR_H) / 2;
       // Gaps at the stairwells and at the chamber doorways: the doorway gap
       // lets the raised head (DOOR_HEAD) through, since the band bottom
-      // (SHELF_H) would otherwise cap the opening below it. The gap ends are
-      // buried in the panel jambs / pier hulls below y 3.3; above the panel
-      // top a patch closes the band again over each doorway.
+      // (SHELF_H) would otherwise cap the opening below it. The gap now spans
+      // the whole break panel, not just the doorway: the panel front sits on
+      // the band plane, so a band bottom edge at shelf height would stand
+      // proud of the panel and read as a crisp horizontal line across it.
+      // The gap ends bury in the panel jambs / pier hulls below y 3.3; above
+      // the panel top a patch closes the band again over each break.
       const gaps = [];
       for (let s = 0; s < STAIR_XS.length; s++) {
         const m = STAIR_XS[s];
@@ -642,7 +645,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         gaps.push([Math.max(capW, m - STAIR_HW - 0.2) - 0.01,
           Math.min(capE, m + STAIR_HW + 0.2) + 0.01]);
       }
-      for (const b of BREAKS) gaps.push([b + DOOR_IN0, b + DOOR_IN1]);
+      for (const b of BREAKS) gaps.push([b - BOOK_EDGE, b + DOOR_IN1]);
       gaps.sort((p, q) => p[0] - q[0]);
       let cx0 = -CORRIDOR_LEN / 2;
       for (const [g0, g1] of gaps) {
@@ -651,8 +654,8 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       }
       if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, bandY, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
       for (const b of BREAKS) {
-        clefs.add(b + (DOOR_IN0 + DOOR_IN1) / 2, y0 + (3.3 + FLOOR_H) / 2, cz,
-          DOOR_IN1 - DOOR_IN0 + 0.1, FLOOR_H - 3.3, 0.34);
+        clefs.add(b + (DOOR_IN1 - BOOK_EDGE) / 2, y0 + (3.3 + FLOOR_H) / 2, cz,
+          DOOR_IN1 + BOOK_EDGE, FLOOR_H - 3.3, 0.34);
       }
     }
   }
@@ -1200,14 +1203,17 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // book bay on the right, so the wall runs book-plaster-book with no
         // dark void strips
         const zPanel = side > 0 ? WING_A.shelf : WING_B.shelf;
-        // 0.44 deep, not 0.48: the panel front must stay BEHIND the book
-        // faces. A panel that reaches into a book run (its left edge lands
-        // inside the bays) sat exactly coplanar with the spines and z-fought
-        // them into a pale shimmering band down the row.
+        // 0.48 deep puts the front ON the clerestory band plane (-3.60) so
+        // panel and band read as one continuous plaster surface. The band's
+        // lower course is omitted over the panel span (see the clefs gaps),
+        // so the two coplanar fronts butt instead of overlapping, and the
+        // front still sits 4 cm behind the spines: a panel that reached into
+        // a book run at the old depth sat coplanar with them and z-fought
+        // into a pale shimmering band down the row.
         panels.add(bx + (DOOR_IN0 - BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE + DOOR_IN0, 3.3, 0.44);
+          BOOK_EDGE + DOOR_IN0, 3.3, 0.48);
         panels.add(bx + (DOOR_IN1 + BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE - DOOR_IN1, 3.3, 0.44);
+          BOOK_EDGE - DOOR_IN1, 3.3, 0.48);
 
         // Plaster header over the entrance: without it the opening ran the
         // full panel height and the unlit chamber ceiling showed through its
@@ -1259,13 +1265,17 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // distance where the rooms read as a closed wall, so the facade-only
         // storeys above and below skip them entirely.
         if (L >= DETAIL_MIN && L <= DETAIL_MAX) {
-          // Side walls stop 2 cm in front of the panel back plane: flush at
-          // -4.08 the chamber wall front and the panel back face stacked
-          // coplanar and z-fought into a vertical sliver at the corner.
-          const rx = bx, zFront = mir(WING_A.shelf - 0.22), zBack = mir(-10.7);
+          // Side walls stop 2 cm inside the panel band: flush with the panel
+          // back plane the chamber wall front and the panel back face stacked
+          // coplanar and z-fought into a vertical sliver at the corner, so the
+          // wall front must bury into the panel solid, not land on its face.
+          // Inner faces sit at +/-3.3 so the bookcase run-end caps (which stop
+          // 7 cm proud of the old -3.4 inner face) bury inside the wall solid
+          // instead of standing as a z-fighting fin in the room corner.
+          const rx = bx, zFront = mir(WING_A.shelf - 0.20), zBack = mir(-10.7);
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
           addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, zBack, { sx: 7.2, sy: 3.3, sz: 0.2 });
           addIM('rfloor', 'chamber', roomFloorGeo, matCarpet, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });

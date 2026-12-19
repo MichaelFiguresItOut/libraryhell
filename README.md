@@ -298,14 +298,21 @@ in this scene hit it, plus one wash-out that only looked like it:
 - **Chamber side wall vs panel back (fixed).** The chamber side walls used
   to sit in the same plane as the panel stack behind them; they now stand
   2 cm in front of the panel backs, so the stack reads as depth instead of
-  a fighting pair.
+  a fighting pair. Their inner faces also sit at +/-3.3 m rather than
+  +/-3.4 m: the bookcase run-end uprights and back boards stop 7 cm proud
+  of the old inner face, and with the wall further out their end caps bury
+  inside the wall solid instead of standing as a z-fighting fin in the
+  room corner (a full-height sliver beside the head of the back-row bed).
 - **Break panels vs book spines (fixed).** The break panels that frame the
   chamber doorway are flush with the shelf wall plane, and one break's left
   panel reaches into a book run (x 3.4–4.84 m), putting its front exactly
   coplanar with the spines — a pale shimmering band over a bay and a half.
-  Panel depth is now 0.44 m instead of 0.48 m, so the panel front sits 2 cm
-  behind the book faces: where a panel overlaps a run the spines always win
-  the depth, and where it does not the panel still reads flush.
+  Panel depth is 0.48 m with its front ON the clerestory band plane (-3.60 m),
+  and the band's lower course is omitted over the panel span so the two
+  coplanar plaster fronts butt instead of overlapping: a band bottom edge
+  standing proud of the panel read as a crisp horizontal line across it at
+  head height. The panel front still sits 4 cm behind the book faces, so
+  where a panel overlaps a run the spines always win the depth.
 - **Not z-fighting, but it looked like it: washed spines.** The book
   calfskin started as a light tan with bright gilt and clipped to a flat
   pale wall under the fixture pools. The albedo is darker, the gilt muted
