@@ -44,8 +44,12 @@ const BED_SPOTS = (rx, mir) => [
 const RAIL_H       = 1.22;        // ~4 ft high railing
 const CHASM_W      = 30;          // ~100 ft span across the chasm
 const WING_DEPTH   = 24;          // depth of each floor slab (corridor + stacks)
-const FLOOR_H      = 5.0;         // floor-to-floor height
-const SHELF_H      = 3.3;         // height of the bookshelves
+const FLOOR_H      = 4.1576;      // floor-to-floor height: 12 ft clear (the
+                                  // 4-ft rail plus the "eight-foot space
+                                  // between the railing and the ceiling of
+                                  // the floor above") + the 0.5 m slab
+const SHELF_H      = 2.2352;      // bookshelf height: 7' 4" — 8 shelves (the story's
+                                  //   count) x (10" volume + 1" board)
 const DETAIL_MIN   = -11;         // lowest storeys with full detail (chambers, stairs, collisions)
 const DETAIL_MAX   = 11;          // highest storeys with full detail
 // Facade-only storeys above and below the detailed band: the stack of
@@ -74,10 +78,11 @@ const WRAP_Y_PERIOD = DETAIL_LEVELS.length * FLOOR_H;
 const WRAP_Y_TOP   = 59.5;        // fly above this and the world shifts down
 const WRAP_Y_BOT   = -56.5;       // sink below this and the world shifts up
 
-const BAY_W = 1.8;                                  // one shelf bay wide
-const N_BAYS = Math.floor(CORRIDOR_LEN / BAY_W);   // 666 bays per wall
-const BAY_X0 = -N_BAYS * BAY_W / 2 + BAY_W / 2;    // first bay center
-const bayX = (i) => BAY_X0 + i * BAY_W;
+const BAY_W = 1.8288;                               // book face: 48 x 1.5" = 6' 0"
+const BAY_PITCH = BAY_W + 0.09;                     // bay center-to-center: the
+                                                    //   0.09 upright sits in the
+                                                    //   gap, never over a spine
+const N_BAYS = Math.floor(CORRIDOR_LEN / BAY_PITCH);
 
 // Breaks in the shelves (book says ~every 300 yards; 180 m keeps the rhythm
 // visible through the fog while staying plausible).
@@ -93,6 +98,17 @@ const BREAK_W = 3.6;                               // width of the gap
 // readout, sign, slot) mount on it and the chamber entrance is an opening
 // at its right end
 const PANEL_HALF = 3.4;
+// distance from a break to the inner edge of the first book bay beside it:
+// the panel and its doorway jamb run out to this so no void strip is left
+// between the break furniture and the shelves
+const BOOK_EDGE = (() => {
+  for (let k = 0; ; k++) {
+    const c = k * BAY_PITCH;
+    let blocked = false;
+    for (const bx of BREAKS) if (Math.abs(c - bx) < PANEL_HALF + BAY_PITCH / 2 - 0.01) { blocked = true; break; }
+    if (!blocked) return c - BAY_W / 2;
+  }
+})();
 const DOOR_IN0 = 1.7;                              // entrance opening offsets
 const DOOR_IN1 = 3.4;
 
@@ -205,27 +221,30 @@ function texConcrete() {
 // to be identical on the outside. They were bound in light brown high-quality
 // calfskin. The edges were gilded in bright gold." So every spine gets the same
 // light brown calfskin and the same bright gilt edges — one uniform edition.
-// One texture = one 1.8 m x 3.3 m bay face.
+// One texture = one 6' 0" x 7' 4" bay face.
 function texBooks() {
-  const [c, g] = makeCanvas(512, 512);
-  const rows = 6, rowH = 512 / rows;
-  g.fillStyle = '#150e07'; g.fillRect(0, 0, 512, 512);
-  const n = 16, w = 512 / n;
+  // 8 rows over the 7' 4" shelf: 10" volumes on 1" boards (11" pitch);
+  // 48 spines over the 6' 0" bay = 1.5" thick (the story's 1,600 books
+  // per 200' shelf)
+  const [c, g] = makeCanvas(1024, 1024);
+  const rows = 8, rowH = 1024 / rows;                      // rowH = 11"
+  g.fillStyle = '#150e07'; g.fillRect(0, 0, 1024, 1024);
+  const n = 48, w = 1024 / n;
   for (let row = 0; row < rows; row++) {
     const top = row * rowH;
     for (let i = 0; i < n; i++) {
       const x = i * w;
       g.fillStyle = '#b28d66';                               // light brown calfskin
-      g.fillRect(x + 1, top + 3, w - 2, rowH - 10);
+      g.fillRect(x + 2, top, w - 4, rowH - 12);              // 10" tall
       g.fillStyle = 'rgba(60,40,22,0.4)';                    // seam between volumes
-      g.fillRect(x + w - 2.5, top + 3, 1.5, rowH - 10);
+      g.fillRect(x + w - 5, top, 3, rowH - 12);
       g.fillStyle = 'rgba(232,190,96,0.9)';                  // bright gilt edges
-      g.fillRect(x + 2, top + 7, w - 5, 2.5);
-      g.fillRect(x + 2, top + rowH - 13, w - 5, 2.5);
+      g.fillRect(x + 4, top + 6, w - 8, 5);
+      g.fillRect(x + 4, top + rowH - 20, w - 8, 5);
     }
-    // baked-in shelf board between rows
-    g.fillStyle = '#241a10'; g.fillRect(0, top + rowH - 7, 512, 7);
-    g.fillStyle = 'rgba(120,95,60,0.35)'; g.fillRect(0, top + rowH - 7, 512, 1.5);
+    // baked-in shelf board between rows: 1" of the 11" pitch
+    g.fillStyle = '#241a10'; g.fillRect(0, top + rowH - 12, 1024, 12);
+    g.fillStyle = 'rgba(120,95,60,0.35)'; g.fillRect(0, top + rowH - 12, 1024, 3);
   }
   return toTexture(c);
 }
@@ -446,6 +465,53 @@ class BoxBatch {
 // opening is the rectangle where a stairwell pocket cuts into the wall.
 const STAIR_XS = [-630, -450, -270, -90, 90, 270, 450, 630];
 const STAIR_HW = BAY_W;   // opening half-width: two bays = 3.6 m
+
+// Segment-driven layout. The shelf wall is generated as alternating ZONES
+// (chamber breaks, stairwell pockets) and book RUNS that fill exactly the
+// span between two zones: chamber, 150 years of books, stairwell, more
+// books, next chamber, and so on down the hall. Each run places whole bays
+// from its own west edge and owns its end trim — closing pier, cap pier or
+// upright — so no bay is ever clipped to a zone and no dark void strip can
+// appear at a boundary by construction. stairCapXs holds the two planes
+// where the rows meet each stairwell pocket (run tail west of it, run head
+// east of it); the full-height flush plaster piers straddle those planes.
+const BURY = 0.07;                                  // run-end bury into trim
+const ZONE_CH = PANEL_HALF;                         // chamber half-span
+const ZONE_ST = STAIR_HW + 0.2;                     // stairwell pocket half-span
+const SHELF_RUNS = (() => {
+  const half = CORRIDOR_LEN / 2;
+  const zones = [];
+  for (const bx of BREAKS) zones.push({ a: bx - ZONE_CH, b: bx + ZONE_CH, kind: 'chamber' });
+  for (const m of STAIR_XS) zones.push({ a: m - ZONE_ST, b: m + ZONE_ST, kind: 'stair' });
+  zones.sort((p, q) => p.a - q.a);
+  const runs = [];
+  let x0 = -half, wz = null;
+  for (const z of zones) {
+    if (z.a > x0 + 1e-6) runs.push({ xs: x0, re: z.a, westZone: wz ? wz.kind : 'end' });
+    x0 = Math.max(x0, z.b);
+    wz = z;
+  }
+  if (half > x0 + 1e-6) runs.push({ xs: x0, re: half, westZone: wz.kind });
+  for (const r of runs) {
+    const east = zones.find((z) => Math.abs(z.a - r.re) < 1e-6);
+    r.eastZone = east ? east.kind : 'end';
+    // a chamber face on the west end gets the bays buried 7 cm into the
+    // chamber wall so the bay end face never sits coplanar with it
+    r.start = r.xs + (r.westZone === 'chamber' ? -BURY : 0);
+    r.n = Math.floor((r.re - r.start) / BAY_PITCH);
+    r.rowEnd = r.start + r.n * BAY_PITCH;           // where the whole bays stop
+  }
+  return runs;
+})();
+const stairCapXs = STAIR_XS.map((m) => {
+  let west = -Infinity, east = Infinity;
+  for (const r of SHELF_RUNS) {
+    if (Math.abs(r.re - (m - ZONE_ST)) < 1e-6) west = r.rowEnd;
+    if (Math.abs(r.start - (m + ZONE_ST)) < 1e-6) east = r.start;
+  }
+  return [west, east];
+});
+
 // Each pocket is a U-shaped stair in plan: a hall-level landing between the
 // doorway and the steps, then two straight parallel flights abutting each
 // other and running away from the hall — the left bay diving a half storey,
@@ -505,14 +571,23 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       holedSlab(carpets, y0 + 0.012, sp.zc, CORRIDOR_LEN, 0.02, sp.dep - 0.02, w);
       backs.add(0, y0 + 2.25, w.back - 0.3, CORRIDOR_LEN + 1.2, 4.5, 0.6);
       // clerestory band above the shelves (hides the space behind stacks),
-      // broken at each stairwell so the shaft stays open
+      // broken at each stairwell so the shaft stays open. The gap edges sit
+      // inside the flush pier hulls, so a band end is always buried in a
+      // full-height pier: an end left exposed over the opening showed its
+      // unlit underside as a dark sliver at the pocket top corner (the piers
+      // hide the book-row ends; this hides the band ends the same way).
       const cz = w.shelf + (w === WING_A ? 0.07 : -0.07);
+      const bandY = y0 + (SHELF_H + FLOOR_H) / 2;
       let cx0 = -CORRIDOR_LEN / 2;
-      for (const m of STAIR_XS) {
-        if (m - STAIR_HW > cx0) clefs.add((cx0 + m - STAIR_HW) / 2, y0 + (SHELF_H + FLOOR_H) / 2, cz, m - STAIR_HW - cx0, FLOOR_H - SHELF_H, 0.34);
-        cx0 = m + STAIR_HW;
+      for (let s = 0; s < STAIR_XS.length; s++) {
+        const m = STAIR_XS[s];
+        const [capW, capE] = stairCapXs[s];
+        const g0 = Math.max(capW, m - STAIR_HW - 0.2) - 0.01;
+        const g1 = Math.min(capE, m + STAIR_HW + 0.2) + 0.01;
+        if (g0 > cx0) clefs.add((cx0 + g0) / 2, bandY, cz, g0 - cx0, FLOOR_H - SHELF_H, 0.34);
+        cx0 = g1;
       }
-      if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, y0 + (SHELF_H + FLOOR_H) / 2, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
+      if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, bandY, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
     }
   }
   // roof slab over the top level (far above the fog line: the facade storeys
@@ -602,16 +677,19 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
           // boxes tile face-to-face without overlapping, so no z-fighting.
           for (let i = 0; i < 10; i++) {
             const top = y0 - (FLOOR_H / 2) * (i + 1) / 10;
-            // 1.74 wide so the tread ends stop 1 cm short of the other
-            // lane's inner face: wider treads poked into the central gap
-            // and read as tabs from side vantages
+            // 1.78 wide so the two lanes' tread ends overlap 2 cm at the
+            // centreline: the old 1.74 left a see-through slot between the
+            // flights that read as a dark blade from oblique and distant
+            // vantages, and the overlap buries each inner end face inside
+            // the other lane's mass (no coplanar faces, no tabs past the
+            // tread sides)
             dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(1.74, 0.25, 0.34);
+            dummy.scale.set(1.78, 0.25, 0.34);
             dummy.position.set(m - 0.88, top - 0.125, mz(-3.77 - i * 0.34));
             dummy.updateMatrix();
             steps.setMatrixAt(si++, dummy.matrix);
             dummy.position.set(m - 0.88, top - 0.675, mz(-3.77 - i * 0.34));
-            dummy.scale.set(1.74, 0.85, 0.34);
+            dummy.scale.set(1.78, 0.85, 0.34);
             dummy.updateMatrix();
             steps.setMatrixAt(si++, dummy.matrix);
           }
@@ -619,12 +697,12 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
           for (let i = 0; i < 10; i++) {
             const top = y0 + (FLOOR_H / 2) * (i + 1) / 10;
             dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(1.74, 0.25, 0.34);
+            dummy.scale.set(1.78, 0.25, 0.34);
             dummy.position.set(m + 0.88, top - 0.125, mz(-3.77 - i * 0.34));
             dummy.updateMatrix();
             steps.setMatrixAt(si++, dummy.matrix);
             dummy.position.set(m + 0.88, top - 0.675, mz(-3.77 - i * 0.34));
-            dummy.scale.set(1.74, 0.85, 0.34);
+            dummy.scale.set(1.78, 0.85, 0.34);
             dummy.updateMatrix();
             steps.setMatrixAt(si++, dummy.matrix);
           }
@@ -693,17 +771,19 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         const zd = Math.abs(mz(-10.4) - mz(-3.6));
         const zc = zLo + zd / 2;
         for (const m of STAIR_XS) {
-          // top liner spans 40.5..60.5, bottom liner -60.5..-40.5: they enclose
-          // the whole top and bottom pockets (flights, landings included) so
-          // the shaft reads as one column of darkness
+          // liners start exactly at the detail-band roof slabs and run 20 m
+          // outward, enclosing the top and bottom pockets (flights, landings
+          // included) so the shaft reads as one column of darkness. Derived
+          // from DETAIL_ROOF_Y: hard-coded spans drifted into detailed
+          // storeys when FLOOR_H changed and blacked out their pockets.
           // just inside the plaster faces (0.15 proud of the pocket walls)
           // so the black actually covers the shaft instead of hiding behind it
-          for (const yc of [50.5, -50.5]) {
+          for (const yc of [DETAIL_ROOF_Y + 10, -DETAIL_ROOF_Y - 10]) {
             liners.add(m - 1.75, yc, zc, 0.15, 20, zd);
             liners.add(m + 1.75, yc, zc, 0.15, 20, zd);
             liners.add(m, yc, mz(-10.4), 3.5, 20, 0.15);
           }
-          liners.add(m, -60.1, zc, 3.9, 0.8, zd); // floor of the lower shaft
+          liners.add(m, -DETAIL_ROOF_Y - 0.1, zc, 3.9, 0.8, zd); // floor of the lower shaft
         }
       }
       liners.finish();
@@ -725,28 +805,21 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   }
   // dark backing behind the shelf rows so the seams between bays read as a
   // solid wall instead of the void (the story describes only one row here)
-  const shelfBacks = new BoxBatch(matShelfBack, 2 * LEVELS.length * (BREAKS.length + STAIR_XS.length + 2));
+  const shelfBacks = new BoxBatch(matShelfBack, 2 * LEVELS.length * (SHELF_RUNS.length + 2));
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
     for (const w of [WING_A, WING_B]) {
       const zb = w.shelf + (w === WING_A ? -0.31 : 0.31);
       const half = CORRIDOR_LEN / 2;
-      // gaps in the backing where chambers and stairwell pockets cut the wall
-      const holes = [];
-      // chamber holes end 0.15 m inside the chamber wall thickness: ending
-      // them at the wall inner face put the backing's side face coplanar
-      // with that face, z-flickering as a thin band at every doorway corner
-      for (const b of BREAKS) holes.push([b - PANEL_HALF - 0.15, b + PANEL_HALF + 0.15]);
-      // stairwell holes end 0.15 m inside the pocket wall thickness, same
-      // reason as the chamber holes above: flush side faces z-flickered
-      for (const m of STAIR_XS) holes.push([m - STAIR_HW - 0.15, m + STAIR_HW + 0.15]);
-      holes.sort((p, q) => p[0] - q[0]);
-      let x0 = -half;
-      for (const [a, b] of holes) {
-        if (a > x0) shelfBacks.add((x0 + a) / 2, y0 + SHELF_H / 2, zb, a - x0, SHELF_H, 0.08);
-        x0 = b;
+      // One backing segment per run, its ends buried in the chamber walls,
+      // the cap piers or the pocket walls: the zones carry solid wall of
+      // their own, so there is no hole-clamping math and no bare backing
+      // strip can show at a boundary.
+      for (const r of SHELF_RUNS) {
+        const a = r.westZone === 'end' ? -half : r.xs - BURY;
+        const b = r.eastZone === 'end' ? half : r.re + BURY;
+        shelfBacks.add((a + b) / 2, y0 + SHELF_H / 2, zb, b - a, SHELF_H, 0.08);
       }
-      if (half > x0) shelfBacks.add((x0 + half) / 2, y0 + SHELF_H / 2, zb, half - x0, SHELF_H, 0.08);
     }
   }
   slabs.finish(); carpets.finish(); backs.finish(); ends.finish(); clefs.finish(); shelfBacks.finish();
@@ -766,21 +839,15 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   const batchesB = [new BoxBatch(booksMatsB[0], capPerWing), new BoxBatch(booksMatsB[1], capPerWing)];
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
-    for (let i = 0; i < N_BAYS; i++) {
-      const cx = bayX(i);
-      const v = i % 2;
-      // breaks in the shelves at each break point, on every floor and BOTH
-      // blocks: the chamber doorways line up across the chasm
-      let blocked = false;
-      for (const bx of BREAKS) if (Math.abs(cx - bx) < PANEL_HALF + BAY_W / 2 - 0.01) { blocked = true; break; }
-      // the two bays where a stairwell pocket cuts the wall: no books on
-      // any floor, the pocket runs through all of them
-      if (!blocked) {
-        for (const m of STAIR_XS) if (Math.abs(cx - m) < BAY_W - 0.01) { blocked = true; break; }
-      }
-      if (!blocked) {
-        batchesA[v].add(cx, y0 + SHELF_H / 2, WING_A.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0);
-        batchesB[v].add(cx, y0 + SHELF_H / 2, WING_B.shelf, BAY_W - 0.06, SHELF_H, 0.48, 0);
+    let bi = 0;
+    // Whole bays only, placed from each run's west edge: the runs already
+    // stop short of the zones, so nothing here needs a blocked test
+    for (const r of SHELF_RUNS) {
+      for (let k = 0; k < r.n; k++) {
+        const cx = r.start + (k + 0.5) * BAY_PITCH;
+        const v = bi++ % 2;
+        batchesA[v].add(cx, y0 + SHELF_H / 2, WING_A.shelf, BAY_W, SHELF_H, 0.48, 0);
+        batchesB[v].add(cx, y0 + SHELF_H / 2, WING_B.shelf, BAY_W, SHELF_H, 0.48, 0);
       }
     }
   }
@@ -788,19 +855,50 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   batchesB.forEach((b) => b.finish());
   for (const b of batchesA.concat(batchesB)) b.mesh.userData.look = 'books';
 
-  // shelf uprights dividing the bays (near floors, where they can be seen);
-  // both wings get them so every shelf wall reads as a bookcase
-  const uprights = new BoxBatch(matWoodDark, 6 * (N_BAYS + 1) + 16);
-  for (const L of [-1, 0, 1]) {
+  // shelf uprights dividing the bays on EVERY floor, both wings, so every
+  // shelf wall reads as a bookcase: the 0.09 m bay gaps are see-through
+  // slots into the dark backing, and from oblique vantages the eye peers
+  // down their 0.48 m depth, turning every bay boundary into a dark void
+  // stripe (the same artifact family as the stairwell slivers)
+  // Each bay also carries a top shelf board across its uprights, flush with
+  // the book face: the bookcase reads as a finished piece with a crown, and
+  // the upright tops butt under the board instead of protruding past the
+  // book line into the clerestory band.
+  const TOP_T = 0.05;
+  const uprights = new BoxBatch(matWoodDark,
+    2 * LEVELS.length * (2 * N_BAYS + 1) + 16);
+  for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
-    for (let i = 0; i <= N_BAYS; i++) {
-      const cx = -N_BAYS * BAY_W / 2 + i * BAY_W;
-      let blocked = false;
-      for (const bx of BREAKS) if (Math.abs(cx - bx) < PANEL_HALF - 0.05) { blocked = true; break; }
-      for (const m of STAIR_XS) if (Math.abs(cx - m) < 0.05) { blocked = true; break; }
-      if (!blocked) {
-        uprights.add(cx, y0 + SHELF_H / 2, WING_A.shelf, 0.09, SHELF_H, 0.56);
-        uprights.add(cx, y0 + SHELF_H / 2, WING_B.shelf, 0.09, SHELF_H, 0.56);
+    // Per run: a top shelf board across every bay (the crown runs unbroken
+    // along the run and its first/last board bury into the chamber wall or
+    // the closing/cap pier), an upright at every internal bay boundary, and
+    // uprights closing the row at the corridor ends. Run ends at zones need
+    // no upright: the trim there is plaster, never a dark wood sliver.
+    for (const r of SHELF_RUNS) {
+      const uh = SHELF_H - TOP_T;
+      for (let k = 0; k < r.n; k++) {
+        const bx0 = r.start + k * BAY_PITCH - (k === 0 ? BURY : 0);
+        const bx1 = r.start + (k + 1) * BAY_PITCH + (k === r.n - 1 ? (r.re - r.rowEnd) + BURY : 0);
+        uprights.add((bx0 + bx1) / 2, y0 + SHELF_H - TOP_T / 2, WING_A.shelf, bx1 - bx0, TOP_T, 0.56);
+        uprights.add((bx0 + bx1) / 2, y0 + SHELF_H - TOP_T / 2, WING_B.shelf, bx1 - bx0, TOP_T, 0.56);
+      }
+      // 0.18 wide so the upright overlaps each bay's end face instead of
+      // leaving a 1 cm sliver beside it: from oblique vantages the eye
+      // peers through the sliver down the 0.48 m deep bay-end slot and the
+      // boundary read as a dark void stripe. Front face flush with the
+      // book plane; top butts under the top shelf board.
+      for (let k = 1; k < r.n; k++) {
+        const cx = r.start + k * BAY_PITCH;
+        uprights.add(cx, y0 + uh / 2, WING_A.shelf, 0.18, uh, 0.56);
+        uprights.add(cx, y0 + uh / 2, WING_B.shelf, 0.18, uh, 0.56);
+      }
+      if (r.westZone === 'end') {
+        uprights.add(r.xs, y0 + uh / 2, WING_A.shelf, 0.18, uh, 0.56);
+        uprights.add(r.xs, y0 + uh / 2, WING_B.shelf, 0.18, uh, 0.56);
+      }
+      if (r.eastZone === 'end') {
+        uprights.add(r.re, y0 + uh / 2, WING_A.shelf, 0.18, uh, 0.56);
+        uprights.add(r.re, y0 + uh / 2, WING_B.shelf, 0.18, uh, 0.56);
       }
     }
   }
@@ -863,7 +961,8 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       // 6 m spacing divides the 180 m wraparound period, so the fixture line
       // keeps its phase across the seam (7 m would shift by 5 m at the jump)
       for (let x = -CORRIDOR_LEN / 2 + 3.5; x < CORRIDOR_LEN / 2; x += 6) {
-        fixtures.add(x, y0 + 4.42, w.lightZ, 1.2, 0.06, 0.3);
+        // hung just under the corridor ceiling (the slab underside)
+        fixtures.add(x, y0 + FLOOR_H - 0.58, w.lightZ, 1.2, 0.06, 0.3);
       }
     }
   }
@@ -910,7 +1009,11 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
       o.sx ?? 1, o.sy ?? 1, o.sz ?? 1]);
   }
 
-  const panels = new BoxBatch(matPlaster, LEVELS.length * BREAKS.length * 2);
+  // panel + jamb per break per floor per side, plus two flush cap piers per
+  // stairwell pocket per floor per side (planes from stairCapXs above) that
+  // close the book-row ends beside each doorway
+  const panels = new BoxBatch(matPlaster,
+    LEVELS.length * (BREAKS.length * 4 + BREAKS.length * 2 + STAIR_XS.length * 6));
   const signGeo = new THREE.PlaneGeometry(2.2, 2.475);
   const rimGeo = new THREE.CylinderGeometry(1, 1, 0.09, 24);
   rimGeo.rotateX(Math.PI / 2);                       // axis along z
@@ -936,6 +1039,71 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
+    // closing pier: plaster filling the remainder between the last whole bay
+    // of a run and the chamber wall it runs up to, so the wall reads
+    // book-plaster-book with no dark void strip at the chamber jamb
+    for (const w of [WING_A, WING_B]) {
+      const pzc = w.shelf + Math.sign(w.shelf) * 0.05;
+      for (const r of SHELF_RUNS) {
+        if (r.eastZone !== 'chamber') continue;
+        const rem = r.re - r.rowEnd;
+        const a = r.rowEnd - (rem < 0.15 ? 0.15 : 0);
+        const b = r.re + BURY;
+        panels.add((a + b) / 2, y0 + FLOOR_H / 2, pzc, b - a, FLOOR_H, 0.54);
+      }
+    }
+    for (let s = 0; s < STAIR_XS.length; s++) {
+      const m = STAIR_XS[s];
+      const [capW, capE] = stairCapXs[s];
+      // Each cap is a full-height FLUSH plaster pier running from the pocket
+      // wall outer face out to the book row end (straddling it), so it hides
+      // the row-end face, the bare backing strip and the unlit clef underside
+      // over the opening in one reveal from every angle. The bay grid is not
+      // aligned with the stairwell centres, so on some stairwells the row-end
+      // plane falls inboard or outboard of the wall face: always span both.
+      // Depth 0.54 with its front face ON the book plane (-3.60): proud
+      // pilasters read as a column blocking the side of the bookcase, and the
+      // proud fascia that used to close the shaft head framed the doorway
+      // with a chunky protruding L of plaster.
+      const wOut = m - STAIR_HW - 0.2, eOut = m + STAIR_HW + 0.2;
+      for (const w of [WING_A, WING_B]) {
+        // Span the hull of the row-end plane and the pocket wall outer face:
+        // the bay grid is not aligned with the stairwell centres, so on some
+        // stairwells the row end falls inboard of the wall and a hull that
+        // only straddled the face left an open dark slot between cap and wall.
+        // Front recessed 2 cm behind the book face: a flush pier front would
+        // be coplanar with the bay boxes' front faces over the hull overlap
+        // and z-fight; recessed, the pier reads as plaster set into the wall
+        // plane beside the doorway and nothing stands proud of the bookcase.
+        // +sign(shelf) pushes the centre 2 cm INTO the wall on both wings so
+        // the pier front sits 2 cm behind the book plane (wing B's books face
+        // -z, so "behind" is +z there). A plain -0.05 or a missing sign field
+        // makes pzc NaN and the batch drops the instance silently.
+        const pzc = w.shelf + Math.sign(w.shelf) * 0.05;
+        const wx0 = Math.min(capW, wOut) - 0.07, wx1 = Math.max(capW, wOut) + 0.07;
+        panels.add((wx0 + wx1) / 2, y0 + FLOOR_H / 2, pzc, wx1 - wx0, FLOOR_H, 0.54);
+        // The pier reaches past the row end to the ascending flight's east
+        // side: the sliver between the flight side and the row end is open
+        // pocket air, and from the hall it reads as a black rectangle at the
+        // head of the opening. Covering it with the pier face keeps the
+        // doorway trim flush and the pocket interior out of sight.
+        const ex0 = Math.min(capE, eOut, m + 1.79) - 0.07;
+        const ex1 = Math.max(capE, eOut) + 0.07;
+        panels.add((ex0 + ex1) / 2, y0 + FLOOR_H / 2, pzc, ex1 - ex0, FLOOR_H, 0.54);
+        // Lintel across the doorway head, recessed on the same plane as the
+        // piers: the clerestory band breaks at each stairwell and the next
+        // floor's descending flight crosses that opening, so an open head let
+        // the hall see into the unlit pocket (the outer pocket-wall faces
+        // beside the flights read as black rectangles at band height). The
+        // old fascia stood 6 cm PROUD of the book face and read as a chunky
+        // protruding L of plaster framing the doorway; this one keeps the
+        // band plane and the upper flight simply dives into the wall above
+        // the head, the way a stair enters a wall.
+        const hg0 = Math.max(capW, wOut) - 0.01, hg1 = Math.min(capE, eOut) + 0.01;
+        panels.add((hg0 + hg1) / 2, y0 + (SHELF_H + FLOOR_H) / 2, pzc, hg1 - hg0,
+          FLOOR_H - SHELF_H, 0.54);
+      }
+    }
     for (const bx of BREAKS) {
       for (const side of [1, -1]) {
         const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
@@ -944,9 +1112,15 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 
         // solid panel closing each break, flush with the shelf wall: the
         // fixtures mount on it and the chamber entrance is an opening at its
-        // right end
-        panels.add(bx + (DOOR_IN0 - PANEL_HALF) / 2, y0 + 1.65,
-          side > 0 ? WING_A.shelf : WING_B.shelf, PANEL_HALF + DOOR_IN0, 3.3, 0.48);
+        // right end. The panel reaches the first book bay on the left and a
+        // matching jamb closes the strip between the doorway and the first
+        // book bay on the right, so the wall runs book-plaster-book with no
+        // dark void strips
+        const zPanel = side > 0 ? WING_A.shelf : WING_B.shelf;
+        panels.add(bx + (DOOR_IN0 - BOOK_EDGE) / 2, y0 + 1.65, zPanel,
+          BOOK_EDGE + DOOR_IN0, 3.3, 0.48);
+        panels.add(bx + (DOOR_IN1 + BOOK_EDGE) / 2, y0 + 1.65, zPanel,
+          BOOK_EDGE - DOOR_IN1, 3.3, 0.48);
 
         // clock: dark rim plus circular face toward the corridor, mirrored on
         // the opposite block
@@ -1120,7 +1294,10 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 
 /* ------------------------------------------------------------------- lights */
 
-const hemi = new THREE.HemisphereLight(0xbfc7c9, 0x40382c, 0.9);
+// ground colour lifts downward-facing soffits (stair pockets, shelf
+// undersides) out of crushed black: the stairwell soffit strips read as
+// shadow, not void
+const hemi = new THREE.HemisphereLight(0xbfc7c9, 0x5a4d3e, 0.9);
 scene.add(hemi);
 const dir = new THREE.DirectionalLight(0xfff0dd, 0.45);
 dir.position.set(0.4, 1, -0.25);
@@ -1147,6 +1324,64 @@ for (const w of [WING_A, WING_B]) {
     fixtureLights.push({ light: l, wing: w, slot: i - (FIX_POOL >> 1) });
   }
 }
+// Stairwell pockets have no fixture of their own: hall light only spills in
+// past the mouth, leaving the pocket interior and the strip between flight
+// and row end near-black. A small pool of shadowless point lights snapped to
+// the stairwells nearest the player (same snap-and-fade pattern as the
+// fixture pool) keeps every pocket interior readable from hall and pocket.
+const STAIR_LIGHT_SLOTS = 3;   // nearest, centre, next-nearest per wing
+const stairLights = [];
+for (const w of [WING_A, WING_B]) {
+  for (let i = 0; i < STAIR_LIGHT_SLOTS; i++) {
+    const l = new THREE.PointLight(0xfff3da, 0, 9, 1.8);
+    scene.add(l);
+    stairLights.push({ light: l, wing: w, slot: i - (STAIR_LIGHT_SLOTS >> 1) });
+  }
+}
+// One dim fill light per wing parked deep inside the pocket at mid-height,
+// behind the mouth plane: the stair-light pool in front of the mouth grazes
+// the tread faces but leaves the pocket interior (back wall, mid landing,
+// fill flanks in the shaft head) reading near-black from oblique and
+// across-the-chasm vantages.
+const pocketLights = [];
+for (const w of [WING_A, WING_B]) {
+  const l = new THREE.PointLight(0xfff3da, 0, 9, 1.8);
+  scene.add(l);
+  pocketLights.push({ light: l, wing: w });
+}
+function updateStairLights(pos) {
+  const feetY = pos.y - 1.65;
+  const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(feetY / FLOOR_H)));
+  const wy = Math.max(0, 1 - Math.abs(feetY - lvl * FLOOR_H) / 3.5);
+  const base = STAIR_XS[0] + 180 * Math.round((pos.x - STAIR_XS[0]) / 180);
+  for (const f of stairLights) {
+    const sx = base + f.slot * 180;
+    const dx = Math.abs(sx - pos.x);
+    const wx = dx <= 10 ? 1 : Math.max(0, 1 - (dx - 10) / 20);
+    // parked just in front of the mouth plane, between the two flights:
+    // below the next
+    // floor's descending tread stack (a light higher in the pocket sat inside
+    // that stack and burned hotspots on the tread undersides) and above the
+    // current ascending flight, so it grazes the tread faces, pocket walls
+    // and book ends at the opening without hitting any soffit underside
+    // sign flips per wing: each shelf faces the chasm, so "in front of the
+    // mouth plane" is -sign(shelf) — a fixed offset buries the far wing's
+    // light inside the pocket shaft
+    f.light.position.set(sx, lvl * FLOOR_H + 1.85,
+      f.wing.shelf - Math.sign(f.wing.shelf) * 0.95);
+    f.light.intensity = fixtureLightLevel * 0.45 * wx * wy;
+  }
+  for (const p of pocketLights) {
+    const dx = Math.abs(base - pos.x);
+    const wx = dx <= 10 ? 1 : Math.max(0, 1 - (dx - 10) / 20);
+    // +sign(shelf) pushes deep into the pocket on both wings: wing A's
+    // pocket runs toward -z, wing B's toward +z
+    p.light.position.set(base, lvl * FLOOR_H + 2.6,
+      p.wing.shelf + Math.sign(p.wing.shelf) * 3.2);
+    p.light.intensity = fixtureLightLevel * 0.35 * wx * wy;
+  }
+}
+
 function updateFixtureLights(pos) {
   const feetY = pos.y - 1.65;
   const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(feetY / FLOOR_H)));
@@ -1163,7 +1398,7 @@ function updateFixtureLights(pos) {
     // at zero intensity, instead of popping a pool on or off mid-view.
     const dx = Math.abs(fx - pos.x);
     const wx = dx <= wxFull ? 1 : Math.max(0, 1 - (dx - wxFull) / 10);
-    f.light.position.set(fx, lvl * FLOOR_H + 4.42, f.wing.lightZ);
+    f.light.position.set(fx, lvl * FLOOR_H + FLOOR_H - 0.58, f.wing.lightZ);
     f.light.intensity = fixtureLightLevel * wx * wy;
   }
 }
@@ -1498,6 +1733,10 @@ const STAIR_SURFACES = [];
 // A riser is 0.25 m; anything the foot cannot step over (the other lane, the
 // storey above) reads as a wall and stops the walk.
 const STAIR_STEP_MARGIN = 0.5;
+// the soffit-mass offsets below were tuned against the old 5.0 m storey;
+// scale them with the storey height so the collision approximations keep
+// the same relationship to the flights after the 12 ft ceiling change
+const STAIR_MASS_K = FLOOR_H / 5.0;
 function stairQuery(x, z, feet) {
   let block = false, ground = null, inside = false;
   for (const s of STAIR_SURFACES) {
@@ -1506,7 +1745,7 @@ function stairQuery(x, z, feet) {
     const t = s.ramp ? Math.min(1, Math.max(0, (z - s.hz) / (s.ez - s.hz))) : 0;
     const top = s.ramp ? s.y0 + s.ramp * (FLOOR_H / 2) * t : s.y0 - FLOOR_H / 2;
     // mass underside: sloped soffit for the flights, slab bottom for the landing
-    const bot = s.ramp ? s.y0 - 0.45 + (s.ramp === -1 ? -1.85 : 2.35) * t : top - 0.4;
+    const bot = s.ramp ? s.y0 - 0.45 * STAIR_MASS_K + (s.ramp === -1 ? -1.85 : 2.35) * STAIR_MASS_K * t : top - 0.4;
     // a mass at body height is a wall; one overhead is just a ceiling
     if (top > feet + STAIR_STEP_MARGIN && bot < feet + 1.75) block = true;
     else if (top <= feet + STAIR_STEP_MARGIN && (ground == null || top > ground)) ground = top;
@@ -1864,7 +2103,7 @@ function updatePlayer(dt) {
     const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
     const inRoom = lvl >= DETAIL_MIN && lvl <= DETAIL_MAX &&
       CHAMBER_RECTS.some((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
-    const cap = inRoom ? 3.23 : 4.45;
+    const cap = inRoom ? 3.23 : FLOOR_H - 0.55;
     let ny = pos.y + vel.y * dt;
     if (vel.y > 0) {
       // the flat storey cap is for open corridor; inside a stair footprint the
@@ -1911,6 +2150,7 @@ function updatePlayer(dt) {
   camera.rotation.set(pitch, yaw, 0);
 
   updateFixtureLights(pos);
+  updateStairLights(pos);
   updateGlowLights(pos);
 }
 

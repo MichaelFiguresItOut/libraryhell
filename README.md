@@ -54,9 +54,12 @@ then open <http://localhost:8787/>.
 
 ## What's in the scene (and where it comes from in the book)
 
-- **The corridor** — ~12 ft wide, drab gray institutional carpet, running
-  1.6 km into a fogged vanishing point: *"it extended down the endless hall
-  until it disappeared in a vanishing point."*
+- **The corridor** — ~12 ft wide and 12 ft high, drab gray institutional
+  carpet, running 1.6 km into a fogged vanishing point: *"it extended down
+  the endless hall until it disappeared in a vanishing point."* The height
+  is the 4-ft railing plus *"the eight-foot space between the railing and
+  the ceiling of the floor above"*: floor to slab underside is 12 ft, and
+  the storey adds the slab on top.
 - **The railing** — 4-ft-high pipe railing painted a soft brownish red,
   zoo-fence style, along the chasm side. Its posts are anchored into the hall
   floor a hand's width (6 in / 15 cm) inside the floor edge, and the carpet
@@ -69,7 +72,7 @@ then open <http://localhost:8787/>.
   and no bottom): *"a prison block with books arranged on shelves on each floor
   rather than jail cells."*
 - **The wraparound** — like the hall (which repeats every 180 m at ±480 m),
-  the shaft wraps vertically: a 115 m band of 23 storeys is seamless, and
+  the shaft wraps vertically: a 96 m band of 23 storeys is seamless, and
   flying past the top edge (y = +59.5 m) or below the bottom edge
   (y = −56.5 m) shifts you back exactly one period, leaving the view
   identical — no direction has a reachable top or bottom.
@@ -119,10 +122,25 @@ then open <http://localhost:8787/>.
     rise each, inside the 0.5 m step-up margin, with the camera settling
     smoothly onto the surface as you climb — though floating (`Space`/`C`)
     remains the only way past the open shafts above and below the band.
+    A plaster fascia closes the clerestory band above each doorway so the
+    open shaft head can't be seen as a dark blade from the hall, a dim fill
+    light inside each pocket keeps its interior from going black, and the
+    two flights' treads overlap at the centreline so no see-through slot
+    remains between them. The bookcase uprights run on every floor, not
+    just the spawn floors: the 0.09 m bay gaps are see-through slots into
+    the dark backing, and from oblique vantages the eye peers down their
+    depth, turning every bay boundary into a dark void stripe unless the
+    uprights bury the gap edges.
 - **The books** — every volume identical: light brown calfskin, gilded
-  edges, thick white pages. Rendered as instanced shelf bays with
+  edges, thick white pages, each 10" tall and 1.5" thick. Shelf boards are
+  1" thick, each bookcase carries 8 shelves on a 7' 4" face, and a bay is
+  6' 0" wide holding 48 volumes. Rendered as instanced shelf bays with
   procedurally generated spine textures, backed by a dark shelf wall so the
-  bays read as one continuous run.
+  bays read as one continuous run. (The story's appendix says the volumes
+  "take about 1.5 feet to shelve vertically" — an 18"-per-shelf pitch that
+  would stand the bookcase 12' tall — but nobody in the story ever has
+  trouble reaching the top shelf, so that figure is treated as an error and
+  real-world proportions are used instead.)
 - **Lights out** — press `L`: the fluorescents die (they go out around
   10 p.m.), the wall clocks' hands swing to ten, and the only light is the
   faint greenish glow of the exit signs facing out of the bed chambers,
@@ -162,6 +180,43 @@ that period or sit beyond the fog line** (FogExp2 density 0.006 ≈ 300 m).
   The settle is a uniform object offset (invisible, the field is y-periodic)
   and motes within 1.6 m of the eye are zeroed in the vertex shader, so the
   810k-mote field costs nothing per frame in JS.
+
+## Shelf-wall generation — chamber, books, stairwell, books, chamber
+
+The shelf wall is not laid out on a global bay grid and then clipped to the
+zones. It is generated in segments, the way the hall reads: start at a bed
+chamber, grow a run of books to either side, drop in a stairwell, grow the
+next run, and the next chamber lands about 150 years of shelving (one
+180 m period) away.
+
+Implementation — `SHELF_RUNS` in `main.js`:
+
+- The wall is first divided into **zones**: a 6.8 m plaster chamber panel
+  centred on every break (x = 0, ±180, ±360, …) and a 4.06 m stairwell
+  pocket centred on every station (x = ±90, ±270, …). What is left between
+  consecutive zones becomes a **book run**.
+- Each run places whole 6'0" bays from its own west edge, so spines are
+  never halved and no bay ever straddles a zone boundary. The remainder at
+  the east end is not a hole: a plaster closing pier fills it, so the wall
+  reads book-plaster-book at every chamber jamb.
+- Each run owns its end trim by construction. Run ends bury 7 cm into the
+  adjacent chamber wall; at a stairwell the run's tail ends west of the
+  pocket and its head east of it, and the cap piers straddle the pocket
+  faces so both jambs close; uprights stand only at internal bay
+  boundaries and at the two corridor ends, where a row truly ends — never
+  as a proud sliver beside a pocket or a panel.
+- The dark shelf backing is one segment per run with the same buried ends,
+  so there is no hole-clamping math left to get wrong.
+- The pocket cap planes (`stairCapXs`, used by the pocket walls and the
+  clerestory band) are derived from the run ends, not from a grid.
+
+Why: the earlier global grid placed bays on a fixed 1.912 m pitch across
+the whole hall and then *blocked* placement bay by bay inside the zones,
+with cap planes and clamps papering over the mismatch. Every zone boundary
+was then a seam where a 1 cm sliver of dark backing or a proud upright
+could show as a void stripe. Segment-driven generation removes that whole
+class of defect: there is no grid to misalign, and each run's trim is
+generated together with the run.
 
 ## Honest limitations
 
