@@ -234,9 +234,17 @@ Implementation — `SHELF_RUNS` in `main.js`:
   buries (14 cm), which leaves a 7 cm plaster sliver in front of the first
   bay, keeps the boards' usual slight overhang past the head divider (the
   same matching overhang every run end carries) while stopping short of the
-  jamb reveal plane, and a plaster header frames the opening at 2.2 m so
-  the doorway reads plaster all around instead of showing the unlit chamber
+  jamb reveal plane, and a plaster header frames the opening so the
+  doorway reads plaster all around instead of showing the unlit chamber
   ceiling at its top.
+- **Entrance heads** were raised two feet (0.6096 m) on both door kinds:
+  the chamber opening is framed by its plaster header at `DOOR_HEAD`
+  (2.81 m) and the stairwell mouth at `STAIR_HEAD` (shelf height + two
+  feet, 2.84 m). The clerestory band above the shelves is broken at every chamber
+  doorway as well as every stairwell — its underside would otherwise cap
+  the raised head — and a plaster patch closes the band again above the
+  panel top (y 3.3) over each doorway, with the gap ends buried in the
+  panel jambs / pier hulls below it.
 - The dark shelf backing is one segment per run with the same buried ends
   (east on the chamber-doorway side, so no dark end shows inside the
   opening), so there is no hole-clamping math left to get wrong.

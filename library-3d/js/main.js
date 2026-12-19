@@ -147,6 +147,9 @@ const BOOK_EDGE = (() => {
 })();
 const DOOR_IN0 = 1.7;                              // entrance opening offsets
 const DOOR_IN1 = 3.4;
+const FOOT = 0.3048;                               // one foot, for head raises
+const DOOR_HEAD = 2.2 + 2 * FOOT;                  // chamber entrance head height
+const STAIR_HEAD = SHELF_H + 2 * FOOT;             // stairwell entrance head height
 
 // Wing geometry. Wing A (the player's) occupies z in [-24, 0] with the chasm
 // edge at z = 0. Wing B (the opposite block) occupies z in [30, 54].
@@ -600,7 +603,8 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   const carpets = new BoxBatch(matCarpet, LEVELS.length * 52 + 8);
   const backs = new BoxBatch(matConcrete, 2 * LEVELS.length + 4);
   const ends = new BoxBatch(matConcrete, LEVELS.length * 4);
-  const clefs = new BoxBatch(matPlaster, LEVELS.length * 2 * (STAIR_XS.length + 1) + 8);
+  const clefs = new BoxBatch(matPlaster,
+    LEVELS.length * 2 * (STAIR_XS.length + BREAKS.length + 1) + 8);
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
     for (const w of [WING_A, WING_B]) {
@@ -621,16 +625,30 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       // hide the book-row ends; this hides the band ends the same way).
       const cz = w.shelf + (w === WING_A ? 0.07 : -0.07);
       const bandY = y0 + (SHELF_H + FLOOR_H) / 2;
-      let cx0 = -CORRIDOR_LEN / 2;
+      // Gaps at the stairwells and at the chamber doorways: the doorway gap
+      // lets the raised head (DOOR_HEAD) through, since the band bottom
+      // (SHELF_H) would otherwise cap the opening below it. The gap ends are
+      // buried in the panel jambs / pier hulls below y 3.3; above the panel
+      // top a patch closes the band again over each doorway.
+      const gaps = [];
       for (let s = 0; s < STAIR_XS.length; s++) {
         const m = STAIR_XS[s];
         const [capW, capE] = stairCapXs[s];
-        const g0 = Math.max(capW, m - STAIR_HW - 0.2) - 0.01;
-        const g1 = Math.min(capE, m + STAIR_HW + 0.2) + 0.01;
+        gaps.push([Math.max(capW, m - STAIR_HW - 0.2) - 0.01,
+          Math.min(capE, m + STAIR_HW + 0.2) + 0.01]);
+      }
+      for (const b of BREAKS) gaps.push([b + DOOR_IN0, b + DOOR_IN1]);
+      gaps.sort((p, q) => p[0] - q[0]);
+      let cx0 = -CORRIDOR_LEN / 2;
+      for (const [g0, g1] of gaps) {
         if (g0 > cx0) clefs.add((cx0 + g0) / 2, bandY, cz, g0 - cx0, FLOOR_H - SHELF_H, 0.34);
         cx0 = g1;
       }
       if (CORRIDOR_LEN / 2 > cx0) clefs.add((cx0 + CORRIDOR_LEN / 2) / 2, bandY, cz, CORRIDOR_LEN / 2 - cx0, FLOOR_H - SHELF_H, 0.34);
+      for (const b of BREAKS) {
+        clefs.add(b + (DOOR_IN0 + DOOR_IN1) / 2, y0 + (3.3 + FLOOR_H) / 2, cz,
+          DOOR_IN1 - DOOR_IN0 + 0.1, FLOOR_H - 3.3, 0.34);
+      }
     }
   }
   // roof slab over the top level (far above the fog line: the facade storeys
@@ -1156,8 +1174,8 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // Exactly the mouth width: any wider and the lintel front would go
         // coplanar with the pocket walls' front edge over the overlap.
         const hg0 = m - 1.8, hg1 = m + 1.8;
-        panels.add((hg0 + hg1) / 2, y0 + (SHELF_H + FLOOR_H) / 2, pzc, hg1 - hg0,
-          FLOOR_H - SHELF_H, 0.54);
+        panels.add((hg0 + hg1) / 2, y0 + (STAIR_HEAD + FLOOR_H) / 2, pzc, hg1 - hg0,
+          FLOOR_H - STAIR_HEAD, 0.54);
       }
     }
     for (const bx of BREAKS) {
@@ -1181,10 +1199,11 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // Plaster header over the entrance: without it the opening ran the
         // full panel height and the unlit chamber ceiling showed through its
         // top, so the doorway never read as plaster all around. The header
-        // frames the opening at 2.2 m and its front stays coplanar-free with
-        // the panel faces (it butts them above the opening, no overlap).
-        panels.add(bx + (DOOR_IN0 + DOOR_IN1) / 2, y0 + 2.75, zPanel,
-          DOOR_IN1 - DOOR_IN0, 1.1, 0.48);
+        // frames the opening at DOOR_HEAD (2.2 m raised one foot) and its
+        // front stays coplanar-free with the panel faces (it butts them
+        // above the opening, no overlap).
+        panels.add(bx + (DOOR_IN0 + DOOR_IN1) / 2, y0 + (DOOR_HEAD + 3.3) / 2, zPanel,
+          DOOR_IN1 - DOOR_IN0, 3.3 - DOOR_HEAD, 0.48);
 
         // clock: dark rim plus circular face toward the corridor, mirrored on
         // the opposite block
