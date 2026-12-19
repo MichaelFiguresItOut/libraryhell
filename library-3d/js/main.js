@@ -35,10 +35,14 @@ const CORRIDOR_W   = 3.6;         // nominal corridor width (book faces to slab 
 // bathroom doorway), two in the middle, two across the back —
 // and none of them in the doorway's path. Shared by the geometry and the
 // collision boxes so the two can never drift apart.
+// The middle column leaves a walking lane from the entrance to the bathroom
+// doorway: down the east wall, west through the gap behind the middle beds
+// (their south faces stop 1.27 m clear of the back beds' north faces), then
+// south through the gap between the two back beds.
 const BED_SPOTS = (rx, mir) => [
   [rx - 2.6, mir(-5.2), 0], [rx - 2.6, mir(-7.9), 0],
-  [rx + 1.7, mir(-7.0), 0],
-  [rx, mir(-5.2), 0], [rx, mir(-7.9), 0],
+  [rx + 1.5, mir(-7.0), 0],
+  [rx, mir(-5.0), 0], [rx, mir(-7.2), 0],
   // the two back beds hug the corners: the gap between them is the only
   // approach to the bathroom doorway in the back wall (middle-west), so the
   // east bed sits hard against the east wall instead of the middle
