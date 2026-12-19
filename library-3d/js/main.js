@@ -431,6 +431,9 @@ const matSlotInk  = new THREE.MeshLambertMaterial({ color: 0x070707 });
 const matSign = new THREE.MeshStandardMaterial({ map: texSign(), roughness: 0.3, metalness: 0.15, emissive: 0x3c3a34, emissiveIntensity: 0.55 });
 const matKiosk    = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.45, metalness: 0.5 });
 const matKioskSign = new THREE.MeshStandardMaterial({ map: texKioskSign(), emissive: 0x7dff9c, emissiveIntensity: 0.35, emissiveMap: texKioskSign(), roughness: 0.5 });
+// blank housing colour for the kiosk sign's back and edges: matches the
+// sign face's dark background so the slab reads as one dark board
+const matKioskSignBack = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5 });
 const matExit     = new THREE.MeshStandardMaterial({ color: 0x04180c, emissive: 0x53ff9c, emissiveIntensity: 0.9, emissiveMap: texExit(), roughness: 0.6 });
 // plain housing for the sides that are not looking into the room
 const matExitBlank = new THREE.MeshStandardMaterial({ color: 0x04180c, roughness: 0.6 });
@@ -1104,7 +1107,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
   rimGeo.rotateX(Math.PI / 2);                       // axis along z
   const faceGeo = new THREE.CircleGeometry(0.98, 24);
   const readGeo = new THREE.PlaneGeometry(0.6, 0.22);
-  const kioskSignGeo = new THREE.PlaneGeometry(0.62, 0.24);
+  // the kiosk sign is a solid slab, not a plane: a plane vanishes edge-on,
+  // so from the side (or behind) the sign disappeared entirely
+  const kioskSignGeo = new THREE.BoxGeometry(0.62, 0.24, 0.05);
   const exitFaceGeo = new THREE.PlaneGeometry(0.55, 0.2);
   const basinGeo = new THREE.CylinderGeometry(0.19, 0.15, 0.09, 14);
   const sinkGeo = new THREE.CylinderGeometry(0.22, 0.18, 0.1, 14);
@@ -1267,7 +1272,13 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.19, mir(-0.95), { sx: 0.9, sy: 0.06, sz: 0.6 });
         addIM('kioskslot', 'kiosk', unitBox, matWoodDark, bx - 2.35, y0 + 0.82, mir(-1.21), { sx: 0.5, sy: 0.3, sz: 0.02 });
         addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.31, mir(-1.1), { sx: 0.05, sy: 0.25, sz: 0.05 });
-        addIM('ksign', 'kiosk', kioskSignGeo, matKioskSign, bx - 2.35, y0 + 1.52, mir(-1.21), { ry: rym(Math.PI) });
+        // sign slab mounted on the post: its back face (the box's -z face,
+        // plain like the edges) sits flush on the post's corridor-facing
+        // face at mir(-1.125), so the sign touches the post instead of
+        // floating in front of it; the letters live on the +z face only
+        addIM('ksign', 'kiosk', kioskSignGeo,
+          [matKioskSignBack, matKioskSignBack, matKioskSignBack, matKioskSignBack, matKioskSign, matKioskSignBack],
+          bx - 2.35, y0 + 1.52, mir(-1.15), { ry: rym(Math.PI) });
 
         // --- the small chamber: seven neatly made beds, fountain, bathroom ---
         // Detailed storeys only: across the chasm the far side is seen at a
