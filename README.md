@@ -54,9 +54,11 @@ then open <http://localhost:8787/>.
 
 ## What's in the scene (and where it comes from in the book)
 
-- **The corridor** — ~12 ft wide and 12 ft high, drab gray institutional
+- **The corridor** — 12 ft wide and 12 ft high, drab gray institutional
   carpet, running 1.6 km into a fogged vanishing point: *"it extended down
-  the endless hall until it disappeared in a vanishing point."* The height
+  the endless hall until it disappeared in a vanishing point."* The width
+  is the clear floor from the bookcase bottom edge to the chasm edge,
+  exactly 12 ft (3.6576 m); the height
   is the 4-ft railing plus *"the eight-foot space between the railing and
   the ceiling of the floor above"*: floor to slab underside is 12 ft, and
   the storey adds the slab on top.

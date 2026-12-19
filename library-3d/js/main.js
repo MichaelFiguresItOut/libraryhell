@@ -29,7 +29,7 @@ import * as THREE from '../vendor/three.module.js';
 // the whole fog-visible range around the wraparound seam (±WRAP_X), so nothing
 // far away changes visibility when the player is shifted across it.
 const CORRIDOR_LEN = 1600;
-const CORRIDOR_W   = 3.6;         // ~12 ft wide corridor
+const CORRIDOR_W   = 3.6;         // nominal corridor width (book faces to slab edge)
 // seven bed positions per chamber, every one of them separate: two down the
 // left wall, one by the right wall (set forward so its head clears the
 // bathroom doorway), two in the middle, two across the back —
@@ -146,14 +146,19 @@ const FOOT = 0.3048;                               // one foot, for head raises
 const DOOR_HEAD = 2.2 + 2 * FOOT;                  // chamber entrance head height
 const STAIR_HEAD = SHELF_H + 2 * FOOT;             // stairwell entrance head height
 
-// Wing geometry. Wing A (the player's) occupies z in [-24, 0] with the chasm
-// edge at z = 0. Wing B (the opposite block) occupies z in [30, 54].
+// Wing geometry. Wing A (the player's) occupies z in [-24, front] with the
+// chasm edge at `front`; wing B (the opposite block) mirrors about CHASM_W/2.
+// The chasm edge overhangs the nominal wing front by HALL_OVERHANG so the
+// clear floor from the bookcase bottom edge (shelf + 0.28) to the edge
+// measures a full 12 feet.
 // The rail is anchored into the hall floor RAIL_INSET (~6 in) inside the
 // floor edge, so every post stands fully on the carpeted slab instead of
 // perched on the edge line.
+const HALL_CLEAR = 12 * FOOT;     // spec: bookcase bottom to chasm edge
+const HALL_OVERHANG = HALL_CLEAR - CORRIDOR_W + 0.04;
 const RAIL_INSET = 0.15;
-const WING_A = { back: -WING_DEPTH, front: 0, rail: -RAIL_INSET, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
-const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W, rail: CHASM_W + RAIL_INSET, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
+const WING_A = { back: -WING_DEPTH, front: HALL_OVERHANG, rail: HALL_OVERHANG - RAIL_INSET, shelf: -(CORRIDOR_W + 0.24), lightZ: -CORRIDOR_W / 2 };
+const WING_B = { back: CHASM_W + WING_DEPTH, front: CHASM_W - HALL_OVERHANG, rail: CHASM_W - HALL_OVERHANG + RAIL_INSET, shelf: CHASM_W + CORRIDOR_W + 0.24, lightZ: CHASM_W + CORRIDOR_W / 2 };
 // Slab span per wing: 0.6 m buried past the back wall, front face flush with
 // the hall edge. The carpet carries to the edge (inset only a centimetre so
 // the carpet and slab box faces never end up coplanar), so the floor reads as
