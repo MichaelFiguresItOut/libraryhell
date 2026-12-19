@@ -2264,6 +2264,33 @@ function updatePlayer(dt) {
         pos.y = ny;
       }
     }
+    // Anti-stuck: the rail collider runs the full hall width and blocked()
+    // inflates it by the player radius, so a fall that drifts across the rail
+    // line can set the body down on the hall floor *inside* that inflated
+    // band, where every horizontal step is cancelled and the walker freezes
+    // until it jumps the rail. Step the body out through the nearest face of
+    // the inflated box instead. A body resting on top of a mass (rail, kiosk,
+    // bed) sits inside the box's own footprint and is left alone, so rail
+    // tops stay standable.
+    if (blocked(pos.x, pos.y, pos.z)) {
+      for (const c of COLLIDERS) {
+        if (!(pos.y - 1.6 < c.maxY && pos.y + 0.1 > c.minY)) continue;
+        if (!(pos.x > c.minX - PLAYER_R && pos.x < c.maxX + PLAYER_R)) continue;
+        if (!(pos.z > c.minZ - PLAYER_R && pos.z < c.maxZ + PLAYER_R)) continue;
+        // resting on top (rail, kiosk, bed): feet at the box top, point
+        // inside its footprint — leave those alone; a body whose feet are
+        // below the top but inside the inflated band is the stuck case
+        if (pos.y - 1.65 >= c.maxY - 0.05 &&
+            pos.x > c.minX && pos.x < c.maxX && pos.z > c.minZ && pos.z < c.maxZ) continue;
+        const dzn = pos.z - c.minZ, dzp = c.maxZ - pos.z;
+        const dxn = pos.x - c.minX, dxp = c.maxX - pos.x;
+        const m = Math.min(dxn, dxp, dzn, dzp);
+        if (m === dzn) pos.z = c.minZ - PLAYER_R - 0.02;
+        else if (m === dzp) pos.z = c.maxZ + PLAYER_R + 0.02;
+        else if (m === dxn) pos.x = c.minX - PLAYER_R - 0.02;
+        else pos.x = c.maxX + PLAYER_R + 0.02;
+      }
+    }
   }
   // stay inside the great building: wrap around the seam instead of stopping
   // at end walls, so the hall never seems to end
@@ -2329,6 +2356,8 @@ window.__library = {
     if (!v) { grounded = false; vel.y = 0; } },
   state: () => ({ x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +(yawBase + yawMouse).toFixed(3), yawBase: +yawBase.toFixed(3), yawMouse: +yawMouse.toFixed(3), pitch: +pitch.toFixed(3), noClip }),
   stairQuery,
+  keys, vel, pos,
+  grounded: () => grounded,
   probe: (x, y, z) => COLLIDERS.map((c, i) => ({ i, ...c })).filter((c) =>
     y - 1.6 < c.maxY && y + 0.1 > c.minY &&
     x > c.minX - PLAYER_R && x < c.maxX + PLAYER_R &&
