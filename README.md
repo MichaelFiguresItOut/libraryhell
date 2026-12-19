@@ -71,14 +71,15 @@ then open <http://localhost:8787/>.
   vertical wrap seam, so they dissolve in the fog and the shaft has no top
   and no bottom): *"a prison block with books arranged on shelves on each floor
   rather than jail cells."*
-- **The wraparound** — like the hall (which repeats every 180 m at ±480 m),
+- **The wraparound** — like the hall (which repeats every 276 m at ±480 m),
   the shaft wraps vertically: a 96 m band of 23 storeys is seamless, and
   flying past the top edge (y = +59.5 m) or below the bottom edge
   (y = −56.5 m) shifts you back exactly one period, leaving the view
   identical — no direction has a reachable top or bottom.
-- **The breaks** — gaps in the shelves (every ~180 m; the book says ~300
-  yards), each closed off by a solid plaster panel flush with the shelf wall
-  so no gap ever shows the stacks or the void behind. The canonical furniture
+- **The breaks** — gaps in the shelves (every ~276 m ≈ 300 yards, matching
+  the book's "about every three hundred yards or so"), each closed off by a
+  solid plaster panel flush with the shelf wall so no gap ever shows the
+  stacks or the void behind. The canonical furniture
   is mounted on the panel, mirrored onto **both blocks** of the prison so the
   chambers line up across the chasm:
   - the **2-metre round clock** (*"almost two meters in diameter"*) with
@@ -102,8 +103,8 @@ then open <http://localhost:8787/>.
     toothbrushes or razors — plus the rod-hung **exit sign** above the
     doorway.
 - **Stairwells** — the hall never ends, so the stairs stand at regular
-    intervals along it: four stations per wing (x = ±90, ±270, ±450, ±630), midway
-    between the bed chambers, on every floor. Each station is a pocket cut
+    intervals along it: stations at x = ±138, ±414, ±690, midway between the
+    bed chambers (one at the end of every ~150-yard book run), on every floor. Each station is a pocket cut
     into the shelf wall where two bays of books give way, entered through a
     doorway perpendicular to the hall exactly like the chamber doorways.
     Inside is a U-shaped stair like the reference sketch: two straight
@@ -115,22 +116,34 @@ then open <http://localhost:8787/>.
     floating in the stairwell. Each half-storey junction still has one
     flight leading up and one leading down from it.
     The flights are thin treads on a smooth sloping soffit that is seated
-    along their undersides and buried into the slabs at both ends, and the
-    treads start flush at the hall edge; the slab and carpet carry one wide
-    opening from there to the back of the pocket, so nothing floors the
-    pockets in underneath. The flights are walkable — ten treads of 0.25 m
+    along their undersides and buried into the slabs at both ends. The
+    doorway opens onto a hall-level entry landing 1.2 m deep, and the treads
+    start 1.2 m inside the pocket instead of flush at the threshold, so the
+    entrance reads as an open doorway with a landing rather than a mass of
+    steps and a dropped hole at the door; the slab and carpet carry one wide
+    opening from the mouth to the back of the pocket (the entry landing
+    floors its front strip at hall level), so nothing floors the pockets in
+    underneath. The flights are walkable — ten treads of 0.25 m
     rise each, inside the 0.5 m step-up margin, with the camera settling
     smoothly onto the surface as you climb — though floating (`Space`/`C`)
     remains the only way past the open shafts above and below the band.
     A plaster fascia closes the clerestory band above each doorway so the
-    open shaft head can't be seen as a dark blade from the hall, a dim fill
-    light inside each pocket keeps its interior from going black, and the
-    two flights' treads overlap at the centreline so no see-through slot
-    remains between them. The bookcase uprights run on every floor, not
+    open shaft head can't be seen as a dark blade from the hall, a column of
+    three constant-intensity pocket lights per wing (the pocket below, at and
+    above the player's storey) keeps every pocket interior from going black —
+    the column re-indexes one storey at a time at floor planes and two of its
+    three lights persist across the re-index, so walking into, through or out
+    of a stairwell never fades, dims or teleports a light — and the two
+    flights' treads overlap at the centreline so no see-through slot remains
+    between them. The bookcase uprights run on every floor, not
     just the spawn floors: the 0.09 m bay gaps are see-through slots into
     the dark backing, and from oblique vantages the eye peers down their
     depth, turning every bay boundary into a dark void stripe unless the
-    uprights bury the gap edges.
+    uprights bury the gap edges. The top and bottom shelf boards stop a
+    finger-width past those end uprights — the same slight overhang the
+    flush-start ends of a run carry — instead of running on past them to the
+    zone boundary, which left a half-bay stub of board proud of the case;
+    the backing and the cap piers carry the reveal behind the uprights.
 - **The books** — every volume identical: light brown calfskin, gilded
   edges, thick white pages, each 10" tall and 1.5" thick. Shelf boards are
   1" thick, each bookcase carries 8 shelves on a 7' 4" face, and a bay is
@@ -162,38 +175,41 @@ then open <http://localhost:8787/>.
 
 ## Wraparound seams (the pop rule)
 
-The library wraps in two directions: horizontally at ±480 m (period 180 m)
+The library wraps in two directions: horizontally at ±480 m (period 276 m)
 and vertically at y = +59.5 / −56.5 m (period 115 m, the detailed band).
 Crossing a seam shifts the player back exactly one period, so for the shift
 to be invisible, **everything visible around a seam must either repeat with
 that period or sit beyond the fog line** (FogExp2 density 0.006 ≈ 300 m).
 
 - The hall satisfies this: breaks, stairwells and fixture spacing all divide
-  180, and the corridor ends (±800 m) sit 320 m from the seam.
+  276, and the corridor ends (±800 m) sit 320 m from the seam.
 - The chasm violated it: facade storeys ended at ±205 m, only 146 m from the
   top seam — ~54 % fogged, a visible cutoff line that emerged on approach and
   vanished at the wrap (the "pop"). Fixed by extending the facade to ±360 m
   (≥ 300 m past both seams) and cutting per-storey cost (open-ended post
   cylinders, 24-segment clock rims) to hold ~7.4 M triangles at 60 fps.
 - The dust motes hang in world space in all directions and the field repeats
-  with both periods (180 m in x, 115 m in y), so the rule holds for them too.
+  with both periods (276 m in x, 115 m in y), so the rule holds for them too.
   The settle is a uniform object offset (invisible, the field is y-periodic)
   and motes within 1.6 m of the eye are zeroed in the vertex shader, so the
-  810k-mote field costs nothing per frame in JS.
+  966k-mote field costs nothing per frame in JS.
 
 ## Shelf-wall generation — chamber, books, stairwell, books, chamber
 
 The shelf wall is not laid out on a global bay grid and then clipped to the
-zones. It is generated in segments, the way the hall reads: start at a bed
-chamber, grow a run of books to either side, drop in a stairwell, grow the
-next run, and the next chamber lands about 150 years of shelving (one
-180 m period) away.
+zones. The hall is grown from the spawn bedroom outward, the way it reads:
+spawn the bedroom, grow a run of shelves ~150 yards east and west, drop a
+stairwell at each end of the run, grow the next runs from the stairwells,
+and the next bedroom lands at the far end — repeat until the corridor is
+filled. The book puts the breaks "about every three hundred yards or so":
+bedroom centre to stairwell centre is 138 m (≈150 yd) and the
+bedroom-to-bedroom period is 276 m (≈302 yd).
 
 Implementation — `SHELF_RUNS` in `main.js`:
 
 - The wall is first divided into **zones**: a 6.8 m plaster chamber panel
-  centred on every break (x = 0, ±180, ±360, …) and a 4.06 m stairwell
-  pocket centred on every station (x = ±90, ±270, …). What is left between
+  centred on every break (x = 0, ±276, ±552, …) and a 4.06 m stairwell
+  pocket centred on every station (x = ±138, ±414, ±690, …). What is left between
   consecutive zones becomes a **book run**.
 - Each run places whole 6'0" bays from its own west edge, so spines are
   never halved and no bay ever straddles a zone boundary. The remainder at
