@@ -386,16 +386,18 @@ function texSign() {
   return toTexture(c);
 }
 
-function texKioskSign() {
+function texKioskSign(letters) {
   const [c, g] = makeCanvas(256, 96);
   g.fillStyle = '#14161a'; g.fillRect(0, 0, 256, 96);
   g.strokeStyle = '#3c4247'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 92);
-  g.fillStyle = '#7dff9c'; g.textAlign = 'center';
-  g.shadowColor = '#7dff9c'; g.shadowBlur = 8;
-  g.font = 'bold 27px "Courier New", monospace';
-  g.fillText('FOOD KIOSK', 128, 42);
-  g.font = '15px "Courier New", monospace';
-  g.fillText('JUST ASK', 128, 70);
+  if (letters) {
+    g.fillStyle = '#7dff9c'; g.textAlign = 'center';
+    g.shadowColor = '#7dff9c'; g.shadowBlur = 8;
+    g.font = 'bold 27px "Courier New", monospace';
+    g.fillText('FOOD KIOSK', 128, 42);
+    g.font = '15px "Courier New", monospace';
+    g.fillText('JUST ASK', 128, 70);
+  }
   return toTexture(c);
 }
 
@@ -435,7 +437,11 @@ const matSlotInk  = new THREE.MeshLambertMaterial({ color: 0x070707 });
 // that catches the fluorescents and glows faintly
 const matSign = new THREE.MeshStandardMaterial({ map: texSign(), roughness: 0.3, metalness: 0.15, emissive: 0x3c3a34, emissiveIntensity: 0.55 });
 const matKiosk    = new THREE.MeshStandardMaterial({ color: 0x6d7278, roughness: 0.45, metalness: 0.5 });
-const matKioskSign = new THREE.MeshStandardMaterial({ map: texKioskSign(), emissive: 0x7dff9c, emissiveIntensity: 0.35, emissiveMap: texKioskSign(), roughness: 0.5 });
+// two plate textures: with letters (day) and blank (lights out, when the
+// kiosk is unstaffed and its sign goes dark)
+const texKioskLetters = texKioskSign(true);
+const texKioskBlank = texKioskSign(false);
+const matKioskSign = new THREE.MeshStandardMaterial({ map: texKioskLetters, emissive: 0x7dff9c, emissiveIntensity: 0.35, emissiveMap: texKioskLetters, roughness: 0.5 });
 // blank housing colour for the kiosk sign's back and edges: matches the
 // sign face's dark background so the slab reads as one dark board
 const matKioskSignBack = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5 });
@@ -1686,6 +1692,7 @@ function setLights(on) {
     dir.intensity = 0.62;
     matFixture.emissiveIntensity = 1.5;
     matExit.emissiveIntensity = 0.9;
+    matKioskSign.map = matKioskSign.emissiveMap = texKioskLetters;
     matKioskSign.emissiveIntensity = 0.35;
     fog.color.copy(fogDay); fog.density = 0.006;
     scene.background.copy(fogDay);
@@ -1695,7 +1702,9 @@ function setLights(on) {
     dir.intensity = 0.02;
     matFixture.emissiveIntensity = 0.03;
     matExit.emissiveIntensity = 2.6;
-    matKioskSign.emissiveIntensity = 0.9;
+    // kiosk unstaffed after lights-out: blank plate, no glowing letters
+    matKioskSign.map = matKioskSign.emissiveMap = texKioskBlank;
+    matKioskSign.emissiveIntensity = 0;
     fog.color.copy(fogNight); fog.density = 0.0085;
     scene.background.copy(fogNight);
     lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
