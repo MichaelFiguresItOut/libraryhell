@@ -531,9 +531,16 @@ const SHELF_RUNS = (() => {
   for (const r of runs) {
     const east = zones.find((z) => Math.abs(z.a - r.re) < 1e-6);
     r.eastZone = east ? east.kind : 'end';
-    // a chamber face on the west end gets the bays buried 7 cm into the
-    // chamber wall so the bay end face never sits coplanar with it
-    r.start = r.xs + (r.westZone === 'chamber' ? -BURY : 0);
+    // A chamber face on the west end gets the bays buried so the bay end
+    // face never sits coplanar with it. The bury goes EAST, away from the
+    // zone edge: the west boundary of such a run is the chamber doorway
+    // opening, and burying west (as this did) put the run's dark head trim
+    // inside the opening, standing proud of the wall and reading as an
+    // obstruction at the door. Two buries leave 7 cm of plaster sliver in
+    // front of the first bay, so the boards still carry their usual slight
+    // overhang past the head divider (as every run end does) while stopping
+    // short of the jamb reveal plane at the zone edge.
+    r.start = r.xs + (r.westZone === 'chamber' ? 2 * BURY : 0);
     r.n = Math.floor((r.re - r.start) / BAY_PITCH);
     r.rowEnd = r.start + r.n * BAY_PITCH;           // where the whole bays stop
   }
@@ -867,7 +874,10 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       // their own, so there is no hole-clamping math and no bare backing
       // strip can show at a boundary.
       for (const r of SHELF_RUNS) {
-        const a = r.westZone === 'end' ? -half : r.xs - BURY;
+        // Chamber-doorway side: bury east (like the run start) so the dark
+        // backing end never shows inside the doorway opening.
+        const a = r.westZone === 'end' ? -half
+          : (r.westZone === 'chamber' ? r.start : r.xs - BURY);
         const b = r.eastZone === 'end' ? half : r.re + BURY;
         shelfBacks.add((a + b) / 2, y0 + SHELF_H / 2, zb, b - a, SHELF_H, 0.08);
       }
@@ -1167,6 +1177,14 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           BOOK_EDGE + DOOR_IN0, 3.3, 0.48);
         panels.add(bx + (DOOR_IN1 + BOOK_EDGE) / 2, y0 + 1.65, zPanel,
           BOOK_EDGE - DOOR_IN1, 3.3, 0.48);
+
+        // Plaster header over the entrance: without it the opening ran the
+        // full panel height and the unlit chamber ceiling showed through its
+        // top, so the doorway never read as plaster all around. The header
+        // frames the opening at 2.2 m and its front stays coplanar-free with
+        // the panel faces (it butts them above the opening, no overlap).
+        panels.add(bx + (DOOR_IN0 + DOOR_IN1) / 2, y0 + 2.75, zPanel,
+          DOOR_IN1 - DOOR_IN0, 1.1, 0.48);
 
         // clock: dark rim plus circular face toward the corridor, mirrored on
         // the opposite block

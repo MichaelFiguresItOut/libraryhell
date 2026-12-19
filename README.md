@@ -227,8 +227,29 @@ Implementation — `SHELF_RUNS` in `main.js`:
   stand only at internal bay
   boundaries and at the two corridor ends, where a row truly ends — never
   as a proud sliver beside a pocket or a panel.
-- The dark shelf backing is one segment per run with the same buried ends,
-  so there is no hole-clamping math left to get wrong.
+- On the chamber-doorway side the bury runs east, away from the zone edge:
+  the west boundary of such a run is the doorway opening, and burying west
+  put the run's dark head trim inside the opening, standing proud of the
+  wall and reading as an obstruction at the door. The start is buried two
+  buries (14 cm), which leaves a 7 cm plaster sliver in front of the first
+  bay, keeps the boards' usual slight overhang past the head divider (the
+  same matching overhang every run end carries) while stopping short of the
+  jamb reveal plane, and a plaster header frames the opening at 2.2 m so
+  the doorway reads plaster all around instead of showing the unlit chamber
+  ceiling at its top.
+- The dark shelf backing is one segment per run with the same buried ends
+  (east on the chamber-doorway side, so no dark end shows inside the
+  opening), so there is no hole-clamping math left to get wrong.
+- **Run-end invariants.** Every run end carries the same slight overhang —
+  the top and bottom shelf boards stop a finger-width (`BURY − DIV_W`,
+  ~4.5 cm) past the end upright or divider — at *every* end of *every* run,
+  with no exceptions for runs beside chamber doorways. A flush or negative
+  (recessed) overhang is a defect, never a fix. And no bookcase part —
+  boards, dividers, backing or uprights — may impinge on a doorway opening
+  or cross the jamb reveal plane at the zone edge: doorways stay plaster
+  all around. When a run end meets a doorway, the two rules are satisfied
+  together by shifting the bury (east, two buries on the doorway side),
+  never by butting or shortening the boards.
 - The pocket cap planes (`stairCapXs`, used by the pocket walls and the
   clerestory band) are derived from the run ends, not from a grid.
 
