@@ -120,7 +120,11 @@ then open <http://localhost:8787/>.
     doorway opens onto a hall-level entry landing 1.2 m deep, and the treads
     start 1.2 m inside the pocket instead of flush at the threshold, so the
     entrance reads as an open doorway with a landing rather than a mass of
-    steps and a dropped hole at the door; the slab and carpet carry one wide
+    steps and a dropped hole at the door. The pocket's side walls run
+    forward to the reveal plane, and the cap piers and lintel share that
+    plane (hulls stopping exactly at the wall outer face, never overlapping
+    it), so both jambs line up straight with the stairwell walls instead of
+    one standing proud and one recessed; the slab and carpet carry one wide
     opening from the mouth to the back of the pocket (the entry landing
     floors its front strip at hall level), so nothing floors the pockets in
     underneath. The flights are walkable — ten treads of 0.25 m
@@ -217,8 +221,10 @@ Implementation — `SHELF_RUNS` in `main.js`:
   reads book-plaster-book at every chamber jamb.
 - Each run owns its end trim by construction. Run ends bury 7 cm into the
   adjacent chamber wall; at a stairwell the run's tail ends west of the
-  pocket and its head east of it, and the cap piers straddle the pocket
-  faces so both jambs close; uprights stand only at internal bay
+  pocket and its head east of it, and the cap piers and lintel carry the
+  reveal on the pocket walls' front plane — hulls butting the wall outer
+  face instead of straddling it — so both jambs close flush; uprights
+  stand only at internal bay
   boundaries and at the two corridor ends, where a row truly ends — never
   as a proud sliver beside a pocket or a panel.
 - The dark shelf backing is one segment per run with the same buried ends,

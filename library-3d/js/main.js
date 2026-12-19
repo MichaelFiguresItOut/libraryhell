@@ -671,12 +671,16 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
       const y0 = L * FLOOR_H;
       for (const w of [WING_A, WING_B]) {
         const mz = stairZ(w);
-        // Side walls stop 0.42 m short of the shelf front (mz(-4.02)): ending
-        // them flush at -3.60 put their faces coplanar with the book boxes'
-        // front faces, and the overlap z-flickered at the doorway corners.
-        // Interpenetrating the books instead of sharing a plane is invisible.
-        const zLo = Math.min(mz(-10.4), mz(-4.02));
-        const zHi = Math.max(mz(-10.4), mz(-4.02));
+        // Side walls run forward to the reveal plane (mz(-3.62)), 2 cm behind
+        // the book face so nothing is coplanar with the book boxes' front
+        // faces. They used to stop 0.42 m short (mz(-4.02)): the doorway
+        // reveal then read off-centre, the cap pier standing proud of the
+        // recessed wall edge on one side of the entrance and the bare wall
+        // edge on the other. On one plane the entrance sides line up straight
+        // with the stairwell walls from every angle; the cap piers and lintel
+        // sit 2 cm behind this plane so their overlapping hulls never z-fight.
+        const zLo = Math.min(mz(-10.4), mz(-3.62));
+        const zHi = Math.max(mz(-10.4), mz(-3.62));
         const zc = (zLo + zHi) / 2, zd = zHi - zLo;
         for (const m of STAIR_XS) {
           // pocket sides and back, full floor height so stacked segments
@@ -1078,6 +1082,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
     // of a run and the chamber wall it runs up to, so the wall reads
     // book-plaster-book with no dark void strip at the chamber jamb
     for (const w of [WING_A, WING_B]) {
+      // trim plane on the pocket walls' front edge (-3.62 wing A): shared by
+      // the closing piers, the cap piers and the lintel so the whole entrance
+      // reveal reads as one straight plaster plane
       const pzc = w.shelf + Math.sign(w.shelf) * 0.05;
       for (const r of SHELF_RUNS) {
         if (r.eastZone !== 'chamber') continue;
@@ -1106,24 +1113,26 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // the bay grid is not aligned with the stairwell centres, so on some
         // stairwells the row end falls inboard of the wall and a hull that
         // only straddled the face left an open dark slot between cap and wall.
-        // Front recessed 2 cm behind the book face: a flush pier front would
-        // be coplanar with the bay boxes' front faces over the hull overlap
-        // and z-fight; recessed, the pier reads as plaster set into the wall
-        // plane beside the doorway and nothing stands proud of the bookcase.
-        // +sign(shelf) pushes the centre 2 cm INTO the wall on both wings so
-        // the pier front sits 2 cm behind the book plane (wing B's books face
-        // -z, so "behind" is +z there). A plain -0.05 or a missing sign field
+        // Front ON the reveal plane, flush with the pocket walls' front edge:
+        // the pier hulls stop exactly at the wall outer face instead of
+        // overlapping it, so coplanar faces never stack and z-fight. The hull
+        // still spans the row-end plane and the wall face (the bay grid is
+        // not aligned with the stairwell centres, so on some stairwells the
+        // row end falls inboard of the wall and a hull that only straddled
+        // the face left an open dark slot between cap and wall).
+        // +sign(shelf) puts the centre 2 cm into the wall on both wings so
+        // the front lands on -3.62 (wing B mirrored). A missing sign field
         // makes pzc NaN and the batch drops the instance silently.
         const pzc = w.shelf + Math.sign(w.shelf) * 0.05;
-        const wx0 = Math.min(capW, wOut) - 0.07, wx1 = Math.max(capW, wOut) + 0.07;
+        const wx0 = Math.min(capW, wOut) - 0.07, wx1 = m - 2.0;
         panels.add((wx0 + wx1) / 2, y0 + FLOOR_H / 2, pzc, wx1 - wx0, FLOOR_H, 0.54);
-        // The pier reaches past the row end to the ascending flight's east
-        // side: the sliver between the flight side and the row end is open
-        // pocket air, and from the hall it reads as a black rectangle at the
-        // head of the opening. Covering it with the pier face keeps the
-        // doorway trim flush and the pocket interior out of sight.
-        const ex0 = Math.min(capE, eOut, m + 1.79) - 0.07;
-        const ex1 = Math.max(capE, eOut) + 0.07;
+        // Mirror image of the west hull: span the row-end plane and the
+        // pocket wall outer face. The old third term (m + 1.79, the flight
+        // side) pulled this hull inboard of the mouth and left the east jamb
+        // 8 cm wider than the west one; with the side walls running to the
+        // reveal plane the flight-side sliver is behind wall and divider
+        // already, so the term is no longer needed.
+        const ex0 = m + 2.0, ex1 = Math.max(capE, eOut) + 0.07;
         panels.add((ex0 + ex1) / 2, y0 + FLOOR_H / 2, pzc, ex1 - ex0, FLOOR_H, 0.54);
         // Lintel across the doorway head, recessed on the same plane as the
         // piers: the clerestory band breaks at each stairwell and the next
@@ -1134,7 +1143,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // protruding L of plaster framing the doorway; this one keeps the
         // band plane and the upper flight simply dives into the wall above
         // the head, the way a stair enters a wall.
-        const hg0 = Math.max(capW, wOut) - 0.01, hg1 = Math.min(capE, eOut) + 0.01;
+        // Exactly the mouth width: any wider and the lintel front would go
+        // coplanar with the pocket walls' front edge over the overlap.
+        const hg0 = m - 1.8, hg1 = m + 1.8;
         panels.add((hg0 + hg1) / 2, y0 + (SHELF_H + FLOOR_H) / 2, pzc, hg1 - hg0,
           FLOOR_H - SHELF_H, 0.54);
       }
