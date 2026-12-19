@@ -1399,7 +1399,7 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // mirror opposite it on the LEFT wall
           addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-11.3), { sx: 0.24, sy: 0.84, sz: 0.24 });
           addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-11.3));
-          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.5, mir(-11.3), { sx: 0.03, sy: 1.7, sz: 1.0 });
+          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.5, mir(-12.3), { sx: 0.03, sy: 1.7, sz: 1.0 });
           // the paper goods the story lists: toilet paper, tissue and soap in
           // a pump bottle (but no toothbrushes or razors)
           addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-11.3), { sx: 0.2, sy: 0.04, sz: 0.4 });
@@ -1408,21 +1408,25 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('spout', 'door', unitBox, matKiosk, rx + 3.24, y0 + 1.41, mir(-11.42), { sx: 0.08, sy: 0.015, sz: 0.015 });
           addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.21, mir(-11.25), { sx: 0.12, sy: 0.07, sz: 0.2 });
           addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.27, mir(-11.25), { sx: 0.05, sy: 0.06, sz: 0.09 });
-          // toilet on the back wall, facing into the room
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.72, mir(-12.65), { sx: 0.42, sy: 0.4, sz: 0.18 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.94, mir(-12.65), { sx: 0.44, sy: 0.04, sz: 0.2 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.38, mir(-12.3), { sx: 0.36, sy: 0.16, sz: 0.5 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.48, mir(-12.3), { sx: 0.38, sy: 0.04, sz: 0.52 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.15, mir(-12.3), { sx: 0.22, sy: 0.3, sz: 0.3 });
+          // toilet on the west wall opposite the sink (tank against the wall,
+          // bowl facing into the room); the mirror hangs behind it on the same
+          // wall, out of the sitting user's way
+          addIM('toilet', 'chamber', unitBox, matMattress, rx - 3.21, y0 + 0.72, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.42, sy: 0.4, sz: 0.18 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx - 3.21, y0 + 0.94, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.44, sy: 0.04, sz: 0.2 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx - 2.87, y0 + 0.38, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.36, sy: 0.16, sz: 0.5 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx - 2.87, y0 + 0.48, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.38, sy: 0.04, sz: 0.52 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx - 2.87, y0 + 0.15, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.22, sy: 0.3, sz: 0.3 });
           // curtain drawn across the shower's two open sides
           addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.7, y0 + 2.02, mir(-11.65), { sx: 1.24, sy: 0.03, sz: 0.03 });
           addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.15, y0 + 2.02, mir(-12.2), { sx: 0.03, sy: 0.03, sz: 1.24 });
           addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.7, y0 + 1.08, mir(-11.65));
           addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.15, y0 + 1.08, mir(-12.2), { ry: rym(Math.PI / 2) });
-          // toilet paper on a bracket beside the toilet, on the back wall
-          addIM('doorkiosk', 'chamber', unitBox, matKiosk, rx + 1.95, y0 + 0.8, mir(-12.8), { sx: 0.1, sy: 0.04, sz: 0.04 });
-          addIM('tpr', 'chamber', tpGeo, matPaper, rx + 1.95, y0 + 0.75, mir(-12.74), { rx: Math.PI / 2 });
-          addIM('paper', 'chamber', unitBox, matPaper, rx + 1.95, y0 + 0.66, mir(-12.67), { sx: 0.01, sy: 0.12, sz: 0.1 });
+          // toilet paper on a bracket on the bedroom-side wall (the solid part
+          // of the back wall west of the doorway), beside the toilet so a
+          // seated user can reach the roll
+          addIM('doorkiosk', 'chamber', unitBox, matKiosk, rx - 2.7, y0 + 0.8, mir(-10.83), { sx: 0.1, sy: 0.04, sz: 0.06 });
+          addIM('tpr', 'chamber', tpGeo, matPaper, rx - 2.7, y0 + 0.75, mir(-10.92), { rz: Math.PI / 2 });
+          addIM('paper', 'chamber', unitBox, matPaper, rx - 2.7, y0 + 0.66, mir(-10.98), { sx: 0.1, sy: 0.12, sz: 0.01 });
 
         }
       }
