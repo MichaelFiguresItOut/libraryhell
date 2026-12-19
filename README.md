@@ -148,8 +148,13 @@ then open <http://localhost:8787/>.
     flush-start ends of a run carry — instead of running on past them to the
     zone boundary, which left a half-bay stub of board proud of the case;
     the backing and the cap piers carry the reveal behind the uprights.
-- **The books** — every volume identical: light brown calfskin, gilded
-  edges, thick white pages, each 10" tall and 1.5" thick. Shelf boards are
+- **The books** — every volume identical: mid-brown calfskin, muted gilded
+  edges, thick white pages, each 10" tall and 1.5" thick. The calfskin is
+  kept darker than a real tan and the spine material fully matte, so the
+  ceiling-fixture pools never blow the spines to a flat pale wash; the
+  break panels that frame the chamber doorway also stop 2 cm behind the
+  book faces, because a panel landing inside a book run sat exactly
+  coplanar with the spines and z-fought them into a shimmering pale band. Shelf boards are
   1" thick, each bookcase carries 8 shelves on a 7' 4" face, and a bay is
   6' 0" wide holding 48 volumes. Rendered as instanced shelf bays with
   procedurally generated spine textures, backed by a dark shelf wall so the
@@ -268,6 +273,49 @@ was then a seam where a 1 cm sliver of dark backing or a proud upright
 could show as a void stripe. Segment-driven generation removes that whole
 class of defect: there is no grid to misalign, and each run's trim is
 generated together with the run.
+
+## Z-fighting: coplanar faces (shimmer, slivers, washed bands)
+
+Two visible faces landing on the same plane fight over the depth buffer.
+What comes back is never a clean line: on a still frame a stable pale band
+or slat pattern, and under camera motion shimmer or boiling. Three places
+in this scene hit it, plus one wash-out that only looked like it:
+
+- **Indicators.** Visually: a band of flat pale colour that does not match
+  the material underneath, steady vertical stripes across book spines,
+  shimmer or moiré while moving, dark slivers or notches where two walls
+  meet. Detecting: raycast from the camera through the affected pixel and
+  dump *every* hit along the ray — two hits at the same distance and point
+  with different materials is a coplanar stack; then decode the hit meshes'
+  instance matrices (position/scale) to get each surface's extent and find
+  which pair overlaps. Hiding one mesh at a time via `userData.look`
+  confirms which surface is winning. Not every notch is a defect: the
+  7 cm recessed reveal column at the stairwell top corners is deliberate.
+- **Landing seam (fixed).** The stair landing plate sat recessed below the
+  carpet, leaving a seam line and side slits against the pocket walls. Its
+  top is now flush with the carpet, the plate widened, and its sides buried
+  6 cm into the pocket walls, so no face pair shares the visible plane.
+- **Chamber side wall vs panel back (fixed).** The chamber side walls used
+  to sit in the same plane as the panel stack behind them; they now stand
+  2 cm in front of the panel backs, so the stack reads as depth instead of
+  a fighting pair.
+- **Break panels vs book spines (fixed).** The break panels that frame the
+  chamber doorway are flush with the shelf wall plane, and one break's left
+  panel reaches into a book run (x 3.4–4.84 m), putting its front exactly
+  coplanar with the spines — a pale shimmering band over a bay and a half.
+  Panel depth is now 0.44 m instead of 0.48 m, so the panel front sits 2 cm
+  behind the book faces: where a panel overlaps a run the spines always win
+  the depth, and where it does not the panel still reads flush.
+- **Not z-fighting, but it looked like it: washed spines.** The book
+  calfskin started as a light tan with bright gilt and clipped to a flat
+  pale wall under the fixture pools. The albedo is darker, the gilt muted
+  and the spine material fully matte (roughness 0.95), so the run keeps its
+  detail inside the pools. When a band looks washed, check z-fighting first
+  and albedo/specular second — the cures are different.
+
+The rule going forward: no two visible faces share a plane. Overlapping
+solids bury into each other (sides into pocket walls) or offset by a clear
+margin (2 cm behind the book faces), never exactly flush.
 
 ## Honest limitations
 

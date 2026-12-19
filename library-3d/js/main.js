@@ -273,13 +273,16 @@ function texBooks() {
     const top = row * rowH;
     for (let i = 0; i < n; i++) {
       const x = i * w;
-      g.fillStyle = '#b28d66';                               // light brown calfskin
+      // Mid-brown calfskin, not light brown: under the ceiling fixtures the
+      // nearby bays take enough light that a #b28d66 albedo clips to a flat
+      // pale tan and the whole run reads as a washed board instead of books.
+      g.fillStyle = '#7d5f41';                               // brown calfskin
       g.fillRect(x + 2, top, w - 4, rowH - 12);              // 10" tall
-      g.fillStyle = 'rgba(60,40,22,0.4)';                    // seam between volumes
+      g.fillStyle = 'rgba(28,17,8,0.55)';                    // seam between volumes
       g.fillRect(x + w - 5, top, 3, rowH - 12);
-      g.fillStyle = 'rgba(232,190,96,0.9)';                  // bright gilt edges
-      g.fillRect(x + 4, top + 6, w - 8, 5);
-      g.fillRect(x + 4, top + rowH - 20, w - 8, 5);
+      g.fillStyle = 'rgba(205,165,80,0.5)';                  // gilt edges, muted
+      g.fillRect(x + 4, top + 6, w - 8, 3);
+      g.fillRect(x + 4, top + rowH - 20, w - 8, 3);
     }
     // baked-in shelf board between rows: 1" of the 11" pitch
     g.fillStyle = '#241a10'; g.fillRect(0, top + rowH - 12, 1024, 12);
@@ -455,7 +458,9 @@ const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness
 
 // Book-faced boxes: front face material differs per wing.
 function booksMat(frontIndex) {
-  const mk = (t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.82 });
+  // fully matte: at 0.82 the fixture pools put a broad grazing specular sheen
+  // on the spines that washes whole bays to flat pale tan down the run
+  const mk = (t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
   const tex = [mk(bookTex), mk(bookTex)];
   return tex.map((bookMat) => [
     matWoodDark, matWoodDark, matWoodDark, matWoodDark,
@@ -816,7 +821,11 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
           // plane to the first tread at floor level, so the doorway opens
           // onto a landing strip and the flights begin 1.2 m inside the
           // pocket instead of flush at the threshold
-          landings.add(m, y0 - 0.25, mz(-4.20), 3.64, 0.5, 1.20);
+          // Top flush with the carpet top (y0+0.022) and sides buried 6 cm
+          // into the pocket walls: a top at the slab plane left a 2.2 cm
+          // recessed plate with seam lines at the threshold, and 3.64-wide
+          // sides left open slits beside the walls.
+          landings.add(m, y0 - 0.239, mz(-4.20), 3.72, 0.522, 1.20);
         }
       }
     }
@@ -1191,10 +1200,14 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // book bay on the right, so the wall runs book-plaster-book with no
         // dark void strips
         const zPanel = side > 0 ? WING_A.shelf : WING_B.shelf;
+        // 0.44 deep, not 0.48: the panel front must stay BEHIND the book
+        // faces. A panel that reaches into a book run (its left edge lands
+        // inside the bays) sat exactly coplanar with the spines and z-fought
+        // them into a pale shimmering band down the row.
         panels.add(bx + (DOOR_IN0 - BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE + DOOR_IN0, 3.3, 0.48);
+          BOOK_EDGE + DOOR_IN0, 3.3, 0.44);
         panels.add(bx + (DOOR_IN1 + BOOK_EDGE) / 2, y0 + 1.65, zPanel,
-          BOOK_EDGE - DOOR_IN1, 3.3, 0.48);
+          BOOK_EDGE - DOOR_IN1, 3.3, 0.44);
 
         // Plaster header over the entrance: without it the opening ran the
         // full panel height and the unlit chamber ceiling showed through its
@@ -1246,7 +1259,10 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // distance where the rooms read as a closed wall, so the facade-only
         // storeys above and below skip them entirely.
         if (L >= DETAIL_MIN && L <= DETAIL_MAX) {
-          const rx = bx, zFront = mir(WING_A.shelf - 0.24), zBack = mir(-10.7);
+          // Side walls stop 2 cm in front of the panel back plane: flush at
+          // -4.08 the chamber wall front and the panel back face stacked
+          // coplanar and z-fought into a vertical sliver at the corner.
+          const rx = bx, zFront = mir(WING_A.shelf - 0.22), zBack = mir(-10.7);
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
           addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
           addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
