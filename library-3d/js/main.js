@@ -39,7 +39,10 @@ const BED_SPOTS = (rx, mir) => [
   [rx - 2.6, mir(-5.2), 0], [rx - 2.6, mir(-7.9), 0],
   [rx + 1.7, mir(-7.0), 0],
   [rx, mir(-5.2), 0], [rx, mir(-7.9), 0],
-  [rx - 2.4, mir(-9.95), Math.PI / 2], [rx, mir(-9.95), Math.PI / 2],
+  // the two back beds hug the corners: the gap between them is the only
+  // approach to the bathroom doorway in the back wall (middle-west), so the
+  // east bed sits hard against the east wall instead of the middle
+  [rx - 2.4, mir(-9.95), Math.PI / 2], [rx + 2.3, mir(-9.95), Math.PI / 2],
 ];
 const RAIL_H       = 1.22;        // ~4 ft high railing
 const CHASM_W      = 30;          // ~100 ft span across the chasm
@@ -173,12 +176,13 @@ const slabSpan = (w) => {
 // Bed-chamber footprints, one per break per side: the rooms are only 3.3 m
 // tall with their ceiling plane at +3.28, so the vertical clamp has to drop
 // to them inside the room instead of the 4.5 m storey ceiling. Same bounds
-// the build loop uses (rx = break x, z from the shelf wall to -10.7 mirrored).
+// the build loop uses (rx = break x, z from the shelf wall to -12.9, the
+// bathroom room's back wall, mirrored).
 const CHAMBER_RECTS = [];
 for (const bx of BREAKS) {
   for (const side of [1, -1]) {
     const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
-    const zFront = mir(WING_A.shelf - 0.24), zBack = mir(-10.7);
+    const zFront = mir(WING_A.shelf - 0.24), zBack = mir(-12.9);
     CHAMBER_RECTS.push({ x0: bx - 3.5, x1: bx + 3.5,
                          z0: Math.min(zFront, zBack), z1: Math.max(zFront, zBack) });
   }
@@ -1137,6 +1141,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
   curtainGeo.computeVertexNormals();
   const roomFloorGeo = new THREE.PlaneGeometry(7, zdA);
   const roomCeilGeo = new THREE.PlaneGeometry(7, zdA);
+  // bathroom room behind the bedroom back wall: its own floor/ceiling patch
+  const roomFloorGeoB = new THREE.PlaneGeometry(7, 2.2);
+  const roomCeilGeoB = new THREE.PlaneGeometry(7, 2.2);
 
   for (const L of LEVELS) {
     const y0 = L * FLOOR_H;
@@ -1310,7 +1317,6 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
           addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
           addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, zBack, { sx: 7.2, sy: 3.3, sz: 0.2 });
           addIM('rfloor', 'chamber', roomFloorGeo, matCarpet, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });
 
@@ -1366,49 +1372,57 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('fountainped', 'fountain', unitBox, matKiosk, rx + 1.3, y0 + 0.5, mir(WING_A.shelf - 0.74), { sx: 0.3, sy: 1.0, sz: 0.3 });
           addIM('fountainbasin', 'fountain', basinGeo, matKiosk, rx + 1.3, y0 + 1.04, mir(WING_A.shelf - 0.74));
 
-          // --- the attached bathroom: spacious, with a curtained shower, a sink
-          // and a generous full-length mirror on the wall opposite the sink
-          const bz0 = mir(-8.5), bz1 = mir(-10.7);
-          const bzc = (bz0 + bz1) / 2, bzd = Math.abs(bz1 - bz0);
-          // front wall with the doorway at its right end: solid segment fills
-          // the left, opening sits over the right bay. The header is plain
-          // plaster so it matches the rest of the chamber wall (the old soffit
-          // material carried an emissive glow that read as a different colour)
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.65, y0 + 1.65, bz0, { sx: 1.3, sy: 3.3, sz: 0.12 });
-          addIM('chsoffit', 'chamber', unitBox, matPlaster, rx + 2.9, y0 + 2.7, bz0, { sx: 1.2, sy: 1.2, sz: 0.12 });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.0, y0 + 1.65, bzc, { sx: 0.12, sy: 3.3, sz: bzd });
-          // shower in the far corner: tray, arm and head
-          addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-10.0), { sx: 1.2, sy: 0.12, sz: 1.2 });
-          addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-10.3), { sx: 0.35, sy: 0.05, sz: 0.05 });
-          addIM('bathhead', 'chamber', headGeo, matRail, rx + 3.15, y0 + 2.08, mir(-10.3));
+          // --- the attached bathroom sits BEHIND the bedroom back wall (z
+          // -10.8 to -12.9), reached through a doorway in that wall at the
+          // middle-west.  From the hall the entrance opening's sight cone only
+          // ever reaches the solid part of the back wall, so the bathroom stays
+          // hidden until you are inside the bedroom.  Curtained shower, sink,
+          // toilet, and a generous mirror on the wall opposite the sink.
+          // All fixtures tagged 'chamber' so E-inspect works on them.
+          // side walls continuing the chamber walls back to the new back wall,
+          // the new back wall itself, and floor/ceiling patches for the room
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, mir(-13.0), { sx: 7.2, sy: 3.3, sz: 0.2 });
+          addIM('rfloor', 'chamber', roomFloorGeoB, matCarpet, rx, y0 + 0.02, mir(-11.8), { rx: -Math.PI / 2 });
+          addIM('rceil', 'chamber', roomCeilGeoB, matRoomCeil, rx, y0 + 3.28, mir(-11.8), { rx: Math.PI / 2 });
+          // bedroom back wall, split around the bathroom doorway (middle-west):
+          // solid west segment + solid east segment + header over the opening
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 2.4, y0 + 1.65, zBack, { sx: 2.4, sy: 3.3, sz: 0.2 });
+          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.8, y0 + 1.65, zBack, { sx: 3.6, sy: 3.3, sz: 0.2 });
+          addIM('chsoffit', 'chamber', unitBox, matPlaster, rx - 0.6, y0 + 2.7, zBack, { sx: 1.2, sy: 1.2, sz: 0.2 });
+          // shower in the far (east) corner: tray, arm and head
+          addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-12.2), { sx: 1.2, sy: 0.12, sz: 1.2 });
+          addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-12.5), { sx: 0.35, sy: 0.05, sz: 0.05 });
+          addIM('bathhead', 'chamber', headGeo, matRail, rx + 3.15, y0 + 2.08, mir(-12.5));
           // pedestal sink under the paper-goods shelf on the RIGHT wall, the
-          // mirror opposite it on the LEFT — swapped per request
-          addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-9.0), { sx: 0.24, sy: 0.84, sz: 0.24 });
-          addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-9.0));
-          addIM('mirror', 'mirror', unitBox, matMirror, rx + 1.1, y0 + 1.5, mir(-8.95), { sx: 0.03, sy: 1.7, sz: 1.0 });
-          // the paper goods the story lists: toilet paper, tissue and soap in a
-          // pump bottle (but no toothbrushes or razors)
-          addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-9.0), { sx: 0.2, sy: 0.04, sz: 0.4 });
-          addIM('soap', 'door', bottleGeo, matSoap, rx + 3.28, y0 + 1.26, mir(-9.12));
-          addIM('stem', 'door', stemGeo, matKiosk, rx + 3.28, y0 + 1.38, mir(-9.12));
-          addIM('spout', 'door', unitBox, matKiosk, rx + 3.24, y0 + 1.41, mir(-9.12), { sx: 0.08, sy: 0.015, sz: 0.015 });
-          addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.21, mir(-8.95), { sx: 0.12, sy: 0.07, sz: 0.2 });
-          addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.27, mir(-8.95), { sx: 0.05, sy: 0.06, sz: 0.09 });
+          // mirror opposite it on the LEFT wall
+          addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-11.3), { sx: 0.24, sy: 0.84, sz: 0.24 });
+          addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-11.3));
+          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.5, mir(-11.3), { sx: 0.03, sy: 1.7, sz: 1.0 });
+          // the paper goods the story lists: toilet paper, tissue and soap in
+          // a pump bottle (but no toothbrushes or razors)
+          addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-11.3), { sx: 0.2, sy: 0.04, sz: 0.4 });
+          addIM('soap', 'door', bottleGeo, matSoap, rx + 3.28, y0 + 1.26, mir(-11.42));
+          addIM('stem', 'door', stemGeo, matKiosk, rx + 3.28, y0 + 1.38, mir(-11.42));
+          addIM('spout', 'door', unitBox, matKiosk, rx + 3.24, y0 + 1.41, mir(-11.42), { sx: 0.08, sy: 0.015, sz: 0.015 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.21, mir(-11.25), { sx: 0.12, sy: 0.07, sz: 0.2 });
+          addIM('paper', 'door', unitBox, matPaper, rx + 3.28, y0 + 1.27, mir(-11.25), { sx: 0.05, sy: 0.06, sz: 0.09 });
           // toilet on the back wall, facing into the room
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.72, mir(-10.45), { sx: 0.42, sy: 0.4, sz: 0.18 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.94, mir(-10.45), { sx: 0.44, sy: 0.04, sz: 0.2 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.38, mir(-10.1), { sx: 0.36, sy: 0.16, sz: 0.5 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.48, mir(-10.1), { sx: 0.38, sy: 0.04, sz: 0.52 });
-          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.15, mir(-10.1), { sx: 0.22, sy: 0.3, sz: 0.3 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.72, mir(-12.65), { sx: 0.42, sy: 0.4, sz: 0.18 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.94, mir(-12.65), { sx: 0.44, sy: 0.04, sz: 0.2 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.38, mir(-12.3), { sx: 0.36, sy: 0.16, sz: 0.5 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.48, mir(-12.3), { sx: 0.38, sy: 0.04, sz: 0.52 });
+          addIM('toilet', 'chamber', unitBox, matMattress, rx + 1.5, y0 + 0.15, mir(-12.3), { sx: 0.22, sy: 0.3, sz: 0.3 });
           // curtain drawn across the shower's two open sides
-          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.7, y0 + 2.02, mir(-9.45), { sx: 1.24, sy: 0.03, sz: 0.03 });
-          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.15, y0 + 2.02, mir(-10.0), { sx: 0.03, sy: 0.03, sz: 1.24 });
-          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.7, y0 + 1.08, mir(-9.45));
-          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.15, y0 + 1.08, mir(-10.0), { ry: rym(Math.PI / 2) });
-          // toilet paper on a bracket beside the toilet, on the left wall
-          addIM('doorkiosk', 'chamber', unitBox, matKiosk, rx + 1.1, y0 + 0.8, mir(-10.2), { sx: 0.1, sy: 0.04, sz: 0.04 });
-          addIM('tpr', 'chamber', tpGeo, matPaper, rx + 1.16, y0 + 0.75, mir(-10.2), { rx: Math.PI / 2 });
-          addIM('paper', 'chamber', unitBox, matPaper, rx + 1.23, y0 + 0.66, mir(-10.2), { sx: 0.01, sy: 0.12, sz: 0.1 });
+          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.7, y0 + 2.02, mir(-11.65), { sx: 1.24, sy: 0.03, sz: 0.03 });
+          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.15, y0 + 2.02, mir(-12.2), { sx: 0.03, sy: 0.03, sz: 1.24 });
+          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.7, y0 + 1.08, mir(-11.65));
+          addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.15, y0 + 1.08, mir(-12.2), { ry: rym(Math.PI / 2) });
+          // toilet paper on a bracket beside the toilet, on the back wall
+          addIM('doorkiosk', 'chamber', unitBox, matKiosk, rx + 1.95, y0 + 0.8, mir(-12.8), { sx: 0.1, sy: 0.04, sz: 0.04 });
+          addIM('tpr', 'chamber', tpGeo, matPaper, rx + 1.95, y0 + 0.75, mir(-12.74), { rx: Math.PI / 2 });
+          addIM('paper', 'chamber', unitBox, matPaper, rx + 1.95, y0 + 0.66, mir(-12.67), { sx: 0.01, sy: 0.12, sz: 0.1 });
 
         }
       }
@@ -1803,24 +1817,25 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
   for (const L of DETAIL_LEVELS) {
     const y0 = L * FLOOR_H;
     for (const b of BREAKS) {
-      addBox(b - 3.6, y0, -10.8, b + 3.6, y0 + 3.3, -10.6);
-      addBox(b - 3.6, y0, -10.7, b - 3.4, y0 + 3.3, -4.08);
-      addBox(b + 3.4, y0, -10.7, b + 3.6, y0 + 3.3, -4.08);
+      // bedroom back wall, split around the bathroom doorway (middle-west):
+      // solid west + solid east segments; the opening gets no collider
+      addBox(b - 3.6, y0, -10.8, b - 1.2, y0 + 3.3, -10.6);
+      addBox(b, y0, -10.8, b + 3.6, y0 + 3.3, -10.6);
+      // chamber sides run on through the bathroom room to its back wall
+      addBox(b - 3.6, y0, -12.9, b - 3.4, y0 + 3.3, -4.08);
+      addBox(b + 3.4, y0, -12.9, b + 3.6, y0 + 3.3, -4.08);
+      addBox(b - 3.6, y0, -13.1, b + 3.6, y0 + 3.3, -12.9);
       addBox(b - 2.75, y0, -1.25, b - 1.95, y0 + 1.25, -0.65);
-      addBox(b - 3.6, y0, CHASM_W + 10.6, b + 3.6, y0 + 3.3, CHASM_W + 10.8);
-      addBox(b - 3.6, y0, CHASM_W + 4.08, b - 3.4, y0 + 3.3, CHASM_W + 10.7);
-      addBox(b + 3.4, y0, CHASM_W + 4.08, b + 3.6, y0 + 3.3, CHASM_W + 10.7);
+      addBox(b - 3.6, y0, CHASM_W + 10.6, b - 1.2, y0 + 3.3, CHASM_W + 10.8);
+      addBox(b, y0, CHASM_W + 10.6, b + 3.6, y0 + 3.3, CHASM_W + 10.8);
+      addBox(b - 3.6, y0, CHASM_W + 4.08, b - 3.4, y0 + 3.3, CHASM_W + 12.9);
+      addBox(b + 3.4, y0, CHASM_W + 4.08, b + 3.6, y0 + 3.3, CHASM_W + 12.9);
+      addBox(b - 3.6, y0, CHASM_W + 12.9, b + 3.6, y0 + 3.3, CHASM_W + 13.1);
       addBox(b - 2.75, y0, CHASM_W + 0.65, b - 1.95, y0 + 1.25, CHASM_W + 1.25);
-      // bathroom walls on both wings
-      // doorway moved to the right end: solid left segment, open at the right
-      addBox(b + 1.0, y0, -8.56, b + 2.3, y0 + 3.3, -8.44);
-      addBox(b + 0.94, y0, -10.7, b + 1.06, y0 + 3.3, -8.5);
-      addBox(b + 1.0, y0, CHASM_W + 8.44, b + 2.3, y0 + 3.3, CHASM_W + 8.56);
-      addBox(b + 0.94, y0, CHASM_W + 8.5, b + 1.06, y0 + 3.3, CHASM_W + 10.7);
-      // (the paper-goods shelf by the sink gets no collider: it sits right
-      // inside the right-end doorway, and its inflated box strangled the
-      // opening to ~18 cm. Every other bathroom fixture — sink, toilet,
-      // shower tray, mirror — is walk-through too, so this stays consistent.)
+      // (no colliders for the bathroom fixtures: an inflated box around the
+      // paper-goods shelf once strangled a doorway to ~18 cm, and every
+      // fixture — sink, toilet, shower tray, mirror — is walk-through,
+      // so leaving them all open stays consistent.)
       // the beds themselves, solid enough that walkers don't stroll through
       for (const mir2 of [(z) => z, (z) => CHASM_W - z]) {
         for (const [px, pz, ry0] of BED_SPOTS(b, mir2)) {
