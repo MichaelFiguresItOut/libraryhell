@@ -1128,16 +1128,19 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
     // of a run and the chamber wall it runs up to, so the wall reads
     // book-plaster-book with no dark void strip at the chamber jamb
     for (const w of [WING_A, WING_B]) {
-      // trim plane on the pocket walls' front edge (-3.62 wing A): shared by
-      // the closing piers, the cap piers and the lintel so the whole entrance
-      // reveal reads as one straight plaster plane
-      const pzc = w.shelf + Math.sign(w.shelf) * 0.05;
+      // Closing pier: front exactly on the panel plane (-3.60 wing A) and
+      // butted against the panel's west edge in x, so run-end, pier and panel
+      // read as one continuous plaster plane — no step, groove or seam line
+      // (coplanar-butted like the panels against the book faces, never
+      // overlapping). Starts at the head-divider centre so it never overlaps
+      // the book spines, and stops at shelf height where the clerestory band
+      // takes over the wall face above.
+      const pzc = w.shelf + Math.sign(w.shelf) * 0.03;
       for (const r of SHELF_RUNS) {
         if (r.eastZone !== 'chamber') continue;
-        const rem = r.re - r.rowEnd;
-        const a = r.rowEnd - (rem < 0.15 ? 0.15 : 0);
-        const b = r.re + BURY;
-        panels.add((a + b) / 2, y0 + FLOOR_H / 2, pzc, b - a, FLOOR_H, 0.54);
+        const a = r.rowEnd;
+        const b = r.re + (PANEL_HALF - BREAK_EDGE_W);
+        panels.add((a + b) / 2, y0 + SHELF_H / 2, pzc, b - a, SHELF_H, 0.54);
       }
     }
     for (let s = 0; s < STAIR_XS.length; s++) {
