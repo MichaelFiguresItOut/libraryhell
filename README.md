@@ -422,13 +422,43 @@ optimisations are not obvious:
       Step 3's chunking will cull beyond the fog margin. Verified: pocket-mouth
       and climb tests at level 12 (above the old band) show lit, continuing
       shafts and working walking surfaces; console clean.
-- [ ] **Step 3 — stop submitting fogged-out geometry** *(medium-high risk,
-      biggest triangle win)*. Split the giant instanced meshes (facades,
-      shelves, rails) into spatial chunks; frustum-cull chunks and
-      distance-cull / LOD only beyond the ~380 m fog margin; chunk gating
-      periodic with the wraps. Verify: seam crossings in both axes, looking up
-      and down the shaft, screenshot diffs at chunk boundaries, GPU timer.
+- [x] **Step 3 — stop submitting fogged-out geometry** *(done, awaiting
+      manual test)*. Every instanced mesh is split once at build time into
+      static 96 m x/z cells (`chunkify`): `BoxBatch.finish()` swaps its single
+      mesh for a group of per-cell `InstancedMesh`es, and the custom loops
+      (rails, posts, steps, soffits, books/facade flush) wrap their mesh in the
+      same helper before adding it. Each cell gets a computed bounding sphere,
+      so three.js frustum-culls it on its own, and `updateChunkCulling` hides
+      cells whose nearest point sits past 430 m — beyond the FogExp2 line,
+      where transmittance is ~0.1 %, so the hide point is invisible by
+      construction. Cells are keyed on true world position, not modulo the
+      wraps: the built range covers every wrap position, so nothing pops at a
+      seam and no periodic gating is needed. Chunk meshes share their source's
+      userData object so the inspect look-tags still resolve after the split.
+      Measured at spawn (hall view): 10.3 M → 7.7 M triangles submitted; the
+      win is largest in side/up/down views where the frustum cuts across the
+      hall instead of along it. Cost: draw calls ~60 → ~720 (instanced draws
+      of the same programs); frame stayed at the 60 fps pin (median 16.7 ms,
+      p90 17.3 ms), so the calls are not yet the bottleneck on this machine.
+      One build bug found and fixed en route: `BoxBatch`'s constructor adds the
+      raw mesh to the scene, so `finish()` must re-add the chunk group or every
+      batch nobody re-adds silently vanishes (caught by an instance-count audit:
+      852 k expected vs 275 k present). Verified: instance totals restored,
+      spawn view pixel-identical to step 2b, raycast inspect alive, console
+      clean.
+- [ ] **Open finding — vertical wrap seam is not content-periodic (pre-
+      existing, predates step 3)**: the chamber/stair detail band is a single
+      23-storey slice (one `WRAP_Y_PERIOD` tall), but the facade storeys above
+      and below it carry no chambers, so a player shifted across
+      `WRAP_Y_TOP` (59.5 → −36.1) lands in a different-looking zone: raycasts
+      at phase-equivalent heights 55.7 / −39.9 hit a plaster chamber front at
+      −39.9 and open shelf wall at 55.7 — identical on the committed step 2b
+      build, so chunking did not cause it. Walking never triggers the shift;
+      it only pops when flying above 59.5 or below −56.5. Candidate fixes:
+      repeat the chamber band every period across all storeys (lore-plausible:
+      the book's chambers recur), or move the detail band's content into a
+      periodic layout. Decide before the next perf step.
 - [ ] **Step 4 — optional polish knobs** *(only if a step above still leaves
       frame time high)*: cap `setPixelRatio` for HiDPI displays, scope the
-      E-inspect raycast to tagged meshes instead of all 784 k instances,
+      E-inspect raycast to tagged meshes instead of all ~850 k instances,
       lower-poly clock rims, MSAA → FXAA if edge quality allows.

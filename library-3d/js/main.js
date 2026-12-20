@@ -510,8 +510,67 @@ class BoxBatch {
     this.mesh.count++;
   }
   finish() {
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    const src = this.mesh;
+    scene.remove(src);
+    this.mesh = chunkify(src);
+    scene.add(this.mesh);   // the constructor added the raw mesh; swap in the group
+  }
+}
+
+/* ------------------------------------------------- step 3: spatial chunking */
+
+// Every giant instanced mesh is split, once at build time, into static x/z
+// cells so three.js can frustum-cull each cell on its own, and whole cells
+// beyond the fog line can be hidden outright. Cells are keyed on true world
+// position, not modulo the wraps: the built range already covers every wrap
+// position, so the visible chunk set is identical at either side of a seam
+// and wrapping never pops. A cell whose nearest point sits past the cull
+// distance is fully fog-covered, so hiding it is invisible by construction.
+
+const CHUNK_CX = 96;          // cell size in x, m
+const CHUNK_CZ = 96;          // cell size in z, m
+const CHUNK_CULL_DIST = 430;  // hide cells entirely beyond this, m
+const CHUNKS = [];            // every chunk mesh, for the per-frame distance cull
+
+const _chunkM = new THREE.Matrix4();
+const _chunkP = new THREE.Vector3();
+const _chunkC = new THREE.Color();
+
+// Split one filled InstancedMesh into per-cell InstancedMeshes. The group
+// and every child share the source's userData object, so look tags assigned
+// after the split still reach the raycaster.
+function chunkify(src) {
+  const group = new THREE.Group();
+  group.userData = src.userData;
+  const buckets = new Map();
+  for (let i = 0; i < src.count; i++) {
+    src.getMatrixAt(i, _chunkM);
+    _chunkP.setFromMatrixPosition(_chunkM);
+    const key = Math.floor(_chunkP.x / CHUNK_CX) + '|' + Math.floor(_chunkP.z / CHUNK_CZ);
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, (b = { m: [], c: [] }));
+    b.m.push(_chunkM.clone());
+    if (src.instanceColor) b.c.push(src.getColorAt(i, _chunkC).clone());
+  }
+  for (const b of buckets.values()) {
+    const im = new THREE.InstancedMesh(src.geometry, src.material, b.m.length);
+    b.m.forEach((mx, i) => im.setMatrixAt(i, mx));
+    if (b.c.length) b.c.forEach((c, i) => im.setColorAt(i, c));
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.userData = src.userData;
+    group.add(im);
+    CHUNKS.push(im);
+  }
+  src.dispose();
+  return group;
+}
+
+function updateChunkCulling() {
+  for (const im of CHUNKS) {
+    const s = im.boundingSphere;
+    im.visible = camera.position.distanceTo(s.center) - s.radius < CHUNK_CULL_DIST;
   }
 }
 
@@ -712,7 +771,6 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   // the stairwell walls could be walked through with no-clip off.
   {
     const steps = new THREE.InstancedMesh(unitBox, matConcrete, LEVELS.length * STAIR_XS.length * 2 * (4 * 10));
-    steps.frustumCulled = false;
     // soffits share the treads' concrete material so the underside and the
     // sloping flanks read as the same solid mass as the steps themselves.
     // The plate is narrower than the treads (1.70 vs 1.74) so its side
@@ -722,7 +780,6 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
     // themselves form the stepped side mass: one box per step touching
     // the next at an edge, so no two side faces are ever coplanar.
     const soffits = new THREE.InstancedMesh(unitBox, matConcrete, LEVELS.length * STAIR_XS.length * 2 * 2);
-    soffits.frustumCulled = false;
     let fi = 0;
     const walls = new BoxBatch(matPlaster, LEVELS.length * STAIR_XS.length * 2 * 4);
     const landings = new BoxBatch(matConcrete, LEVELS.length * STAIR_XS.length * 4);
@@ -873,12 +930,12 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
     soffits.count = fi;
     soffits.instanceMatrix.needsUpdate = true;
     soffits.userData.look = 'wall';
-    scene.add(soffits);
+    scene.add(chunkify(soffits));
     walls.finish();
     walls.mesh.userData.look = 'wall';
     landings.finish();
     landings.mesh.userData.look = 'wall';
-    scene.add(steps);
+    scene.add(chunkify(steps));
     scene.add(landings.mesh);
   }
   // dark backing behind the shelf rows so the seams between bays read as a
@@ -985,7 +1042,6 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
   for (const w of [WING_A, WING_B]) {
     const rails = new THREE.InstancedMesh(railGeo, matRail, LEVELS.length * 2);
     const posts = new THREE.InstancedMesh(postGeo, matRail, LEVELS.length * (Math.floor(CORRIDOR_LEN / 2) + 1));
-    rails.frustumCulled = false; posts.frustumCulled = false;
     let ri = 0, pi = 0;
     for (const L of LEVELS) {
       const y0 = L * FLOOR_H;
@@ -1017,7 +1073,7 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
     rails.count = ri; posts.count = pi;
     rails.instanceMatrix.needsUpdate = true; posts.instanceMatrix.needsUpdate = true;
     rails.userData.look = 'railing'; posts.userData.look = 'railing';
-  scene.add(rails); scene.add(posts);
+  scene.add(chunkify(rails)); scene.add(chunkify(posts));
   }
 }
 
@@ -1409,7 +1465,6 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
 
   for (const e of inst.values()) {
     const im = new THREE.InstancedMesh(e.geo, e.mat, e.list.length);
-    im.frustumCulled = false;
     im.userData.look = e.look;
     e.list.forEach((p, i) => {
       dummy.position.set(p[0], p[1], p[2]);
@@ -1419,7 +1474,7 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
       im.setMatrixAt(i, dummy.matrix);
     });
     im.instanceMatrix.needsUpdate = true;
-    scene.add(im);
+    scene.add(chunkify(im));
   }
 }
 
@@ -2378,6 +2433,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   updatePlayer(dt);
   updateDust(dt);
+  updateChunkCulling();
   renderer.render(scene, camera);
 });
 
