@@ -446,19 +446,60 @@ optimisations are not obvious:
       852 k expected vs 275 k present). Verified: instance totals restored,
       spawn view pixel-identical to step 2b, raycast inspect alive, console
       clean.
-- [ ] **Open finding — vertical wrap seam is not content-periodic (pre-
-      existing, predates step 3)**: the chamber/stair detail band is a single
-      23-storey slice (one `WRAP_Y_PERIOD` tall), but the facade storeys above
-      and below it carry no chambers, so a player shifted across
-      `WRAP_Y_TOP` (59.5 → −36.1) lands in a different-looking zone: raycasts
-      at phase-equivalent heights 55.7 / −39.9 hit a plaster chamber front at
-      −39.9 and open shelf wall at 55.7 — identical on the committed step 2b
-      build, so chunking did not cause it. Walking never triggers the shift;
-      it only pops when flying above 59.5 or below −56.5. Candidate fixes:
-      repeat the chamber band every period across all storeys (lore-plausible:
-      the book's chambers recur), or move the detail band's content into a
-      periodic layout. Decide before the next perf step.
+- [x] **Step 3b — vertical wrap-seam periodicity** *(done, awaiting manual
+      test)*. Root cause of the seam pop: the chamber detail band is a single
+      23-storey slice, and a finite band cannot map onto itself under a
+      23-storey shift (band floor +11 lands on facade floor −12), so anything
+      shifted across `WRAP_Y_TOP`/`WRAP_Y_BOT` changed neighbourhood: flying
+      above 59.5 popped from facade shelf wall into a plaster chamber front.
+      Fix: a `DETAIL_ALL` knob puts chambers, doorway openings, kiosk bodies
+      and their colliders on **every** storey, making the content
+      `FLOOR_H`-periodic — then any multiple of
+      `FLOOR_H`, including `WRAP_Y_PERIOD`, leaves the view identical under
+      the shift. Cost: +246 k instances (852 k → 1.10 M) and a few thousand
+      colliders; spawn-view triangles rise 7.7 M → 10.3 M because chambered
+      storeys across the chasm are now in-frustum content rather than closed
+      facade. Frame stays at the 60 fps pin (16.7 ms median, 17.4/17.6 p90,
+      lights on/off). Verified: raycast probes at phase pairs one period apart
+      (left/right/up) agree to sub-centimetre; screenshots either side of an
+      actual wrap instant (59.4 → −36.02) are structurally identical; walk
+      sanity ~6 m/s with grounded state intact; console clean.
+      Moiré follow-up (user report, deferred to Step 5): a pixel-diff of the
+      old (step 3) vs new (step 3b) builds at identical eye-level cameras
+      showed the walls render identically, so the moire the user sees
+      pre-dates this pass — it was already in older builds on the bedroom
+      walls, unnoticed until now. A uniform 4 m post-spacing experiment was
+      tried en route and **reverted**: it changed the approved near-player
+      look without addressing the reported effect. The reference capture
+      (`shots/moire-reference-20261220.png`) shows faint horizontal
+      ripple moire on a *flat plaster wall* beside the bathroom mirror —
+      pointing Step 5 at coplanar plaster patches, shadow-map banding or fog
+      dithering rather than post spacing.
+
+### Status after step 3b (measured, RTX 3090)
+
+| | value |
+|---|---|
+| FPS | 59.9 pin (rAF median and p90 16.7 ms) at the spawn hall view and from height across the chasm, default window and emulated 1920×1080 @ dpr 2 (backing canvas capped at 2400×1350 by the 1.25 pixel-ratio cap) |
+| FPS change vs baseline | none on this GPU — the pin was and remains vsync 60; the pass buys headroom and correctness, not a frame-time cut here |
+| Shader-loop point lights at spawn | 28 → 18 (step 2) |
+| Dust motes | 966 k → 483 k (step 1) |
+| Triangles submitted, spawn view | ~10.3 M baseline → 7.7 M after step 3 culling; back to ~10.3 M after step 3b puts chambered storeys across the chasm in-frustum, now as wrap-periodic content |
+| Instances | 784 k baseline → 1.10 M after step 3b (correctness content) |
+| Draw calls | ~93 baseline → ~720 after chunking (not the bottleneck here) |
 - [ ] **Step 4 — optional polish knobs** *(only if a step above still leaves
-      frame time high)*: cap `setPixelRatio` for HiDPI displays, scope the
-      E-inspect raycast to tagged meshes instead of all ~850 k instances,
-      lower-poly clock rims, MSAA → FXAA if edge quality allows.
+      frame time high)*: cap `setPixelRatio` for HiDPI displays (note: a 1.25
+      cap is already in place — the app renders 2400×1350 backing at a
+      1920×1080 @ dpr 2 viewport), scope the E-inspect raycast to tagged
+      meshes instead of all ~1.1 M instances, lower-poly clock rims, MSAA →
+      FXAA if edge quality allows.
+- [ ] **Step 5 — moire on flat walls (final step, deferred by user).**
+      Reference: `shots/moire-reference-20261220.png` — faint
+      horizontal ripple on a flat plaster wall beside the bathroom mirror,
+      inside the bedroom/bathroom. Pre-dates the perf pass (also visible in
+      older builds). Leads to check, in order: coplanar or near-coplanar
+      plaster patches butting by design (bedroom back-wall split segments vs
+      bathroom wall patches — the codebase has a history of z-fight ripple
+      bands from exactly this), shadow-map banding on large flat surfaces,
+      and FogExp2 / post dither banding. Fix per cause without breaking the
+      two invariants; verify against the reference capture's view.

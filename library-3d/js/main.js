@@ -59,27 +59,39 @@ const SHELF_H      = 2.2352;      // bookshelf height: 7' 4" — 8 shelves (the 
                                   //   count) x (10" volume + 1" board)
 const DETAIL_MIN   = -11;         // lowest storeys with chambers and chamber detail
 const DETAIL_MAX   = 11;          // highest storeys with full detail
-// Facade-only storeys above and below the detailed band: the stack of
-// matching floors seen across the chasm keeps going until the fog swallows
-// its ends, so the chasm has no top and no bottom, as in the story. The
-// extension reaches ±360 m so the facade ends sit ≥300 m from either vertical
-// wrap seam — beyond the FogExp2(0.006) visibility line — exactly like the
-// hall's periodic zone covers the fog-visible range around its seam, so
-// nothing far away changes visibility when the player is shifted across it.
+// Extension storeys beyond the player's wrap window: the stack of matching
+// floors seen across the chasm keeps going until the fog swallows its ends,
+// so the chasm has no top and no bottom, as in the story. The extension
+// reaches ±360 m so the build ends sit ≥300 m from either vertical wrap
+// seam — beyond the FogExp2(0.006) visibility line — exactly like the hall's
+// periodic zone covers the fog-visible range around its seam, so nothing far
+// away changes visibility when the player is shifted across it.
 const LEVEL_MIN    = DETAIL_MIN - 61;
 const LEVEL_MAX    = DETAIL_MAX + 61;
 const LEVELS       = [];          // floor indices (player floor = 0)
 for (let i = LEVEL_MIN; i <= LEVEL_MAX; i++) LEVELS.push(i);
 const DETAIL_LEVELS = [];         // storeys that get chambers and chamber detail
 for (let i = DETAIL_MIN; i <= DETAIL_MAX; i++) DETAIL_LEVELS.push(i);
+// Step 3b (wrap-seam fix): chamber detail on EVERY storey, not just the band.
+// The vertical wrap shifts the player one WRAP_Y_PERIOD up or down; for the
+// swap to be invisible, content at y and y ± period must be identical
+// everywhere the player can stand. A single 23-storey band cannot map onto
+// itself under a 23-storey shift (band floor +11 lands on facade floor -12),
+// so the band edges always popped when flying across WRAP_Y_TOP/BOT. With
+// detail on every storey the content is FLOOR_H-periodic and any multiple of
+// FLOOR_H — including WRAP_Y_PERIOD — preserves it. Measured cost: about
+// +200 k instances (~15 % of the total) and a few thousand colliders.
+const DETAIL_ALL = true;
+const hasDetail = (L) => DETAIL_ALL || (L >= DETAIL_MIN && L <= DETAIL_MAX);
+const DETAIL_BUILD_LEVELS = DETAIL_ALL ? LEVELS : DETAIL_LEVELS;
 // stairwell pocket wall boxes, recorded during stairwell build and
 // registered as colliders once COLLIDERS exists (BoxBatch is visual-only)
 const POCKET_WALL_BOXES = [];
 const ROOF_Y       = (LEVEL_MAX + 1) * FLOOR_H;    // top slab height
-// Vertical shift for the wraparound: the detailed band (chambers, stairs,
-// colliders) is storey-periodic and maps onto itself under this shift, so
-// the swap is invisible; the facade storeys above and below repeat the same
-// rhythm and the roof/pit caps sit far beyond the fog line.
+// Vertical shift for the wraparound: with detail on every storey the content
+// is FLOOR_H-periodic, so any multiple of FLOOR_H leaves the view identical
+// under the shift; 23 storeys is kept because the dust field is sized off it.
+// The roof/pit caps sit far beyond the fog line.
 const WRAP_Y_PERIOD = DETAIL_LEVELS.length * FLOOR_H;
 const WRAP_Y_TOP   = 59.5;        // fly above this and the world shifts down
 const WRAP_Y_BOT   = -56.5;       // sink below this and the world shifts up
@@ -1055,9 +1067,10 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         dummy.updateMatrix();
         rails.setMatrixAt(ri++, dummy.matrix);
       }
-      // facade-only storeys are seen across the chasm in fog: 4 m post
-      // spacing is indistinguishable there and halves their triangle cost
-      const sp = (L >= DETAIL_MIN && L <= DETAIL_MAX) ? 2 : 4;
+      // post spacing is uniform 2 m on every storey: the wrap shift must not
+      // change anything the player sees, and facade floors are reachable by
+      // no-clip, so they carry the same spacing as the detail band
+      const sp = 2;
       const n = Math.floor(CORRIDOR_LEN / sp);
       for (let i = 0; i <= n; i++) {
         dummy.position.set(-CORRIDOR_LEN / 2 + i * sp, y0 + RAIL_H / 2, w.rail);
@@ -1107,9 +1120,10 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
 // sides of the chasm across 23 detailed storeys (414 of them) and one light
 // each would melt the frame, so the pool carries the ones in view. Every
 // sign still glows on its own — the emissive EXIT face is per-instance —
-// this is only the light the glow throws on the walls and floor.
+// this is only the light the glow throws on the walls and floor. With detail
+// on every storey there are ~2600 spots; the pool still carries only 8.
 const GLOW_SPOTS = [];
-for (let L = DETAIL_MIN; L <= DETAIL_MAX; L++) {
+for (const L of DETAIL_BUILD_LEVELS) {
   for (const bx of BREAKS) {
     for (const side of [1, -1]) {
       const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
@@ -1322,10 +1336,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           bx - 2.35, y0 + 1.52, mir(-1.15), { ry: rym(Math.PI) });
 
         // --- the small chamber: seven neatly made beds, fountain, bathroom ---
-        // Detailed storeys only: across the chasm the far side is seen at a
-        // distance where the rooms read as a closed wall, so the facade-only
-        // storeys above and below skip them entirely.
-        if (L >= DETAIL_MIN && L <= DETAIL_MAX) {
+        // On every storey: the wrap shift must land the player in a
+        // content-identical neighbourhood (see DETAIL_ALL above).
+        if (hasDetail(L)) {
           // Side walls stop 2 cm inside the panel band: flush with the panel
           // back plane the chamber wall front and the panel back face stacked
           // coplanar and z-fought into a vertical sliver at the corner, so the
@@ -1811,7 +1824,7 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
       // of the band (the breaks repeat on each storey), stairwell doorways
       // at every station on every floor
       const opens = [];
-      if (L >= DETAIL_MIN && L <= DETAIL_MAX)
+      if (hasDetail(L))
         for (const b of BREAKS) opens.push([b + DOOR_IN0, b + DOOR_IN1]);
       for (const m of STAIR_XS) opens.push([m - STAIR_HW, m + STAIR_HW]);
       opens.sort((p, q) => p[0] - q[0]);
@@ -1831,7 +1844,7 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
         // would hit a wall at the mouth
         const skips = [];
         for (const m of STAIR_XS) skips.push([m - STAIR_HW, m + STAIR_HW]);
-        if (L >= DETAIL_MIN && L <= DETAIL_MAX)
+        if (hasDetail(L))
           for (const b of BREAKS) skips.push([b + DOOR_IN0, b + DOOR_IN1]);
         skips.sort((p, q) => p[0] - q[0]);
         let lx0 = -600;
@@ -1860,7 +1873,7 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
   }
   // chambers and kiosks on every floor, and their mirrors across the chasm:
   // back wall, sides, and the solid kiosk bodies
-  for (const L of DETAIL_LEVELS) {
+  for (const L of DETAIL_BUILD_LEVELS) {
     const y0 = L * FLOOR_H;
     for (const b of BREAKS) {
       // bedroom back wall, split around the bathroom doorway (middle-west):
@@ -2297,7 +2310,7 @@ function updatePlayer(dt) {
     // rising stops at ceilings: the corridor slab, the room plane inside a
     // bed chamber, or the sloped soffit of a stair mass overhead
     const lvl = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.floor((pos.y + 0.3) / FLOOR_H)));
-    const inRoom = lvl >= DETAIL_MIN && lvl <= DETAIL_MAX &&
+    const inRoom = hasDetail(lvl) &&
       CHAMBER_RECTS.some((r) => pos.x > r.x0 && pos.x < r.x1 && pos.z > r.z0 && pos.z < r.z1);
     const cap = inRoom ? 3.23 : FLOOR_H - 0.55;
     let ny = pos.y + vel.y * dt;
