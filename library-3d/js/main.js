@@ -2030,6 +2030,7 @@ function bookEntry(seed) {
 const LOOK_TEXT = {
   railing: ['THE RAILING', 'Running along one side of the hall was a thick metal pipe–like railing about four feet high, intended, no doubt, to keep me from falling into a fearsome chasm. The railing was painted a soft brownish red and fashioned with rounded corners and turns like the low fences that front the wire cages at the zoo.'],
   chasm: ['THE CHASM', 'Looking across the railing to the other side of the chasm, which seemed as bottomless as the corridor seemed long, I could see I was on an upper floor of a vast building. The floors across the hundred-foot span extended upward and downward as far as the eye could see.'],
+  hall: ['THE ENDLESS HALL', 'It extended down the endless hall until it disappeared in a vanishing point, almost as if I were looking into parallel facing mirrors that give the illusion they go on and on forever.'],
   clock: ['THE CLOCK', 'A large (almost two meters in diameter) round clock near me on the wall, like a giant version of the kind that hung above my elementary school teacher’s desk, and underneath it was a digital readout that said, “Year 0000000, Day 2.”'],
   rules: ['THE RULES', 'Welcome to Hell. … When you are ready to leave, find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
   exit: ['THE EXIT SIGN', 'The only light visible was a faint greenish glow coming out of the room with the beds. The source of the light turned out to be a dimly lit exit sign facing into the room.'],
@@ -2053,25 +2054,50 @@ window.addEventListener('pointermove', (e) => {
                -(e.clientY / window.innerHeight) * 2 + 1);
 });
 
+/* E reaches only as far as your own wing. A ray that lands on the far side of
+   the chasm midpoint is dropped before tags and fallbacks run, so aiming
+   across the gap reads THE CHASM instead of the other halls' shelves, walls
+   and clocks. Hits on your own side are untouched, including the railing
+   overhangs, which sit on your side of the midpoint. */
+const CHASM_MID = CHASM_W / 2;
+function acrossChasm(p) {
+  return (p.z < CHASM_MID) !== (camera.position.z < CHASM_MID);
+}
+
+/* Reading distance: the closest approach at which a spine, a clock face or a
+   sign still has letters in it. Every examine target (books, clock faces,
+   signs, kiosks, the mirror, floor and ceiling nearby) sits 1-4 m from where
+   you can stand; anything further on your own wing is shape, not text. */
+const INSPECT_REACH = 10;
+
 function inspect() {
   inspectRay.setFromCamera(mouseNDC, camera);
-  const hits = inspectRay.intersectObjects(scene.children, true);
+  const allHits = inspectRay.intersectObjects(scene.children, true);
+  const hits = allHits.filter((h) => !acrossChasm(h.point));
+  const droppedAcross = allHits.length !== hits.length;
+  const near = hits.filter((h) => h.distance <= INSPECT_REACH);
   let key = null;
-  for (const h of hits) {
+  for (const h of near) {
     let o = h.object;
     while (o && !o.userData.look) o = o.parent;
     if (o) { key = o.userData.look; break; }
   }
-  if (!key && hits.length) {
-    const p = hits[0].point;
+  if (!key && near.length) {
+    const p = near[0].point;
     key = p.y > 3.2 ? 'ceiling' : (Math.abs(p.z) < CHASM_W ? 'chasm' : 'books');
+  } else if (!key && hits.length) {
+    key = 'hall';   // own wing, but beyond reading distance
+  } else if (!key) {
+    // nothing left: the ray only crossed the chasm, or climbed into the open
+    // sky above it — both read THE CHASM; a level ray that escaped down a
+    // hall reads of the hall going on forever.
+    key = (droppedAcross || pitch > 0.25) ? 'chasm' : 'hall';
   }
-  if (!key) key = 'chasm';                       // the ray left the building
   if (key === 'slab') key = pitch > 0.3 ? 'ceiling' : 'floor';
   let entry;
   if (key === 'books') {
     // hash the hit point (and bay) so each shelf position gets its own book
-    const h = hits[0];
+    const h = near[0];
     const seed = Math.abs(Math.floor(h.point.x * 97) * 31 +
                           Math.floor(h.point.y * 53) * 17 +
                           (h.instanceId || 0) * 7);

@@ -476,6 +476,27 @@ optimisations are not obvious:
       pointing Step 5 at coplanar plaster patches, shadow-map banding or fog
       dithering rather than post spacing.
 
+- [x] **E-inspect reach** *(user request)*: E no longer reads across the
+      chasm. Hits landing past the chasm midpoint (z = CHASM_W/2) are dropped
+      before tag and fallback resolution, so aiming at the other wing reads
+      THE CHASM instead of its shelves, signs and clocks; own-side hits,
+      including the railing overhangs, are untouched. Verified from both
+      wings: across-aims read THE CHASM (a tagged opposite-wing sign that
+      previously answered from across the gap now falls through), own-side
+      tagged aims and per-shelf book hashes unchanged.
+    - Reading-distance cap (`INSPECT_REACH = 10 m`): books, clock faces and
+      signs can no longer be read from far across the hall. Own-side hits
+      beyond 10 m — every examine target sits 1–4 m from where you can stand —
+      now read THE ENDLESS HALL, verbatim from the book: "It extended down the
+      endless hall until it disappeared in a vanishing point, almost as if I
+      were looking into parallel facing mirrors that give the illusion they go
+      on and on forever." The same quote answers a level ray that escaped down
+      a hall past `inspectRay.far` (nearest own-side geometry ~800 m out),
+      retiring the old quirk where that aim said THE CHASM. Verified: a clock
+      at 4.5 m reads THE CLOCK; a clock 40 m down the hall and the dead-level
+      hall view both read THE ENDLESS HALL; across-the-chasm and sky-over-
+      chasm aims still read THE CHASM.
+
 ### Status after step 3b (measured, RTX 3090)
 
 | | value |
@@ -488,11 +509,16 @@ optimisations are not obvious:
 | Instances | 784 k baseline → 1.10 M after step 3b (correctness content) |
 | Draw calls | ~93 baseline → ~720 after chunking (not the bottleneck here) |
 - [ ] **Step 4 — optional polish knobs** *(only if a step above still leaves
-      frame time high)*: cap `setPixelRatio` for HiDPI displays (note: a 1.25
-      cap is already in place — the app renders 2400×1350 backing at a
-      1920×1080 @ dpr 2 viewport), scope the E-inspect raycast to tagged
-      meshes instead of all ~1.1 M instances, lower-poly clock rims, MSAA →
-      FXAA if edge quality allows.
+      frame time high)*: lower the `setPixelRatio` cap (read once at load as
+      `min(devicePixelRatio, 2)`; on a 125 %-scaled display that yields 1.25,
+      on a dpr-2 monitor the full four-times backing renders — measured still
+      at the 60 fps pin on the RTX 3090), lower-poly clock rims, MSAA → FXAA
+      if edge quality allows. Scoping the E-inspect raycast to tagged meshes
+      was investigated and **rejected**: untagged shelf/slab hits feed the
+      ceiling/floor fallback and the per-shelf book hash, so testing only
+      tagged meshes would silently change examine text. If E ever hitches, the
+      sanctioned trim is lowering `inspectRay.far` (600) to the ~430 m fog
+      cull line — hits beyond it are invisible anyway.
 - [ ] **Step 5 — moire on flat walls (final step, deferred by user).**
       Reference: `shots/moire-reference-20261220.png` — faint
       horizontal ripple on a flat plaster wall beside the bathroom mirror,
