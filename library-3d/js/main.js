@@ -57,7 +57,7 @@ const FLOOR_H      = 4.1576;      // floor-to-floor height: 12 ft clear (the
                                   // the floor above") + the 0.5 m slab
 const SHELF_H      = 2.2352;      // bookshelf height: 7' 4" — 8 shelves (the story's
                                   //   count) x (10" volume + 1" board)
-const DETAIL_MIN   = -11;         // lowest storeys with full detail (chambers, stairs, collisions)
+const DETAIL_MIN   = -11;         // lowest storeys with chambers and chamber detail
 const DETAIL_MAX   = 11;          // highest storeys with full detail
 // Facade-only storeys above and below the detailed band: the stack of
 // matching floors seen across the chasm keeps going until the fog swallows
@@ -70,13 +70,12 @@ const LEVEL_MIN    = DETAIL_MIN - 61;
 const LEVEL_MAX    = DETAIL_MAX + 61;
 const LEVELS       = [];          // floor indices (player floor = 0)
 for (let i = LEVEL_MIN; i <= LEVEL_MAX; i++) LEVELS.push(i);
-const DETAIL_LEVELS = [];         // storeys that get chambers, stairs, collisions
+const DETAIL_LEVELS = [];         // storeys that get chambers and chamber detail
 for (let i = DETAIL_MIN; i <= DETAIL_MAX; i++) DETAIL_LEVELS.push(i);
 // stairwell pocket wall boxes, recorded during stairwell build and
 // registered as colliders once COLLIDERS exists (BoxBatch is visual-only)
 const POCKET_WALL_BOXES = [];
 const ROOF_Y       = (LEVEL_MAX + 1) * FLOOR_H;    // top slab height
-const DETAIL_ROOF_Y = (DETAIL_MAX + 1) * FLOOR_H;  // slab capping the detailed stair shafts
 // Vertical shift for the wraparound: the detailed band (chambers, stairs,
 // colliders) is storey-periodic and maps onto itself under this shift, so
 // the swap is invisible; the facade storeys above and below repeat the same
@@ -728,7 +727,12 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
     const walls = new BoxBatch(matPlaster, LEVELS.length * STAIR_XS.length * 2 * 4);
     const landings = new BoxBatch(matConcrete, LEVELS.length * STAIR_XS.length * 4);
     let si = 0;
-    for (const L of DETAIL_LEVELS) {
+    // Shafts at EVERY storey, not just the detailed band: the hall is
+    // infinite, so a climb must never dead-end. Every level carries the same
+    // pocket geometry (the per-level body below has no storey-dependent
+    // branches), which also keeps the vertical wrap invisible: shifting the
+    // player one WRAP_Y_PERIOD maps every view onto an identical one.
+    for (const L of LEVELS) {
       const y0 = L * FLOOR_H;
       for (const w of [WING_A, WING_B]) {
         const mz = stairZ(w);
@@ -860,51 +864,9 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
         }
       }
     }
-    // Endless upward: a black cap flush under the roof closes each top-level
-    // pocket, so standing in a stairwell the shaft reads as continuing into
-    // darkness instead of ending at a lit ceiling slab.
-    const voids = new BoxBatch(new THREE.MeshBasicMaterial({ color: 0x000000 }), STAIR_XS.length * 2);
-    for (const w of [WING_A, WING_B]) {
-      const mz = stairZ(w);
-      const zLo = Math.min(mz(-10.4), mz(-3.6));
-      const zd = Math.abs(mz(-10.4) - mz(-3.6));
-      for (const m of STAIR_XS) {
-        voids.add(m, DETAIL_ROOF_Y - 0.55, (zLo + (zLo + zd)) / 2, 3.8, 0.8, zd);
-      }
-    }
-    voids.finish();
-    scene.add(voids.mesh);
-    // Black shaft liners for the extension storeys: double-sided unlit walls
-    // inside the pockets above the top storey and below the bottom one (the
-    // flights climb and dive into them). The vertical wraparound in
-    // updatePlayer recycles the player through these liners, so the shift
-    // happens with nothing but black on both sides and never shows.
-    {
-      const liners = new BoxBatch(new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), STAIR_XS.length * 2 * 7);
-      for (const w of [WING_A, WING_B]) {
-        const mz = stairZ(w);
-        const zLo = Math.min(mz(-10.4), mz(-3.6));
-        const zd = Math.abs(mz(-10.4) - mz(-3.6));
-        const zc = zLo + zd / 2;
-        for (const m of STAIR_XS) {
-          // liners start exactly at the detail-band roof slabs and run 20 m
-          // outward, enclosing the top and bottom pockets (flights, landings
-          // included) so the shaft reads as one column of darkness. Derived
-          // from DETAIL_ROOF_Y: hard-coded spans drifted into detailed
-          // storeys when FLOOR_H changed and blacked out their pockets.
-          // just inside the plaster faces (0.15 proud of the pocket walls)
-          // so the black actually covers the shaft instead of hiding behind it
-          for (const yc of [DETAIL_ROOF_Y + 10, -DETAIL_ROOF_Y - 10]) {
-            liners.add(m - 1.75, yc, zc, 0.15, 20, zd);
-            liners.add(m + 1.75, yc, zc, 0.15, 20, zd);
-            liners.add(m, yc, mz(-10.4), 3.5, 20, 0.15);
-          }
-          liners.add(m, -DETAIL_ROOF_Y - 0.1, zc, 3.9, 0.8, zd); // floor of the lower shaft
-        }
-      }
-      liners.finish();
-      scene.add(liners.mesh);
-    }
+    // No black caps or liners: the shafts run at every storey up to the roof
+    // slab and down to the pit slab, both far beyond the fog line, so a climb
+    // never dead-ends and the vertical wrap has nothing black to hide in.
     steps.count = si;
     steps.instanceMatrix.needsUpdate = true;
     steps.userData.look = 'wall';
@@ -1102,6 +1064,7 @@ for (let L = DETAIL_MIN; L <= DETAIL_MAX; L++) {
 const glowPool = [];
 for (let i = 0; i < 8; i++) {
   const g = new THREE.PointLight(0x44ff88, 0, 8, 1.8);
+  g.userData = { spot: -1, cur: 0 };
   scene.add(g);
   glowPool.push(g);
 }
@@ -1478,7 +1441,11 @@ scene.add(dir);
 // viewer simply walks through them — no light welded to the camera.
 const FIX_X0      = -CORRIDOR_LEN / 2 + 3.5;
 const FIX_SPACING = 6;
-const FIX_POOL    = 7;
+// Five slots, not seven (perf pass, step 2): the outer pair sat at dx 15-21 m
+// where the pool fade already took them to <= 10 % intensity at >= 15 m, and
+// the baked decals carry the distance either way. Dropping them removes four
+// more lights from every fragment's light loop with no visible change.
+const FIX_POOL    = 5;
 let fixtureLightLevel = 45; // intensity while lights are on (0 when out)
 // One pool per wing so both halls stay lit at once and every light stays
 // welded to its fixture: pinned on the 6 m lattice in x and on the corridor
@@ -1531,6 +1498,11 @@ function updateStairLights(pos) {
     f.light.position.set(base, (lvlF + f.slot) * FLOOR_H + 2.6,
       f.wing.shelf + Math.sign(f.wing.shelf) * 3.2);
     f.light.intensity = fixtureLightLevel * 0.4 * wx;
+    // A zero-intensity light still costs the shader's light loop: drop it out
+    // of the loop once the fade has taken it to nothing (wx reaches 0 at 30 m
+    // from a station) and back in while it is still nothing, so the intensity
+    // never steps when a light joins or leaves the loop.
+    f.light.visible = wx > 0;
   }
 }
 
@@ -1646,12 +1618,14 @@ scene.add(decalMesh);
 // The field repeats with both wrap periods (276 m in x, 115 m in y) so the
 // seam shifts leave the motes around the player an identical set, and it
 // spans the whole building (corridors + chasm) in every direction. Density
-// matches the old player-locked cloud (~1400 motes in a 60×16 m eye box);
-// the fall is a uniform object offset (invisible, the field is y-periodic)
-// and near-eye motes are culled in the vertex shader, so per-frame JS cost
-// is zero and the count can stay high.
+// is ~700 motes in a 60×16 m eye box — half the old 966k field (perf pass,
+// step 1): the vertex stage processed every mote every frame, so the count
+// came down and mote size/opacity went up to keep perceived density close to
+// the old look. The fall is a uniform object offset (invisible, the field is
+// y-periodic) and near-eye motes are culled in the vertex shader, so
+// per-frame JS cost stays zero.
 const DUST_X_PERIOD = WRAP_PERIOD;
-const DUST_PER_COLUMN = 46000;        // motes per 276 × 115 m column
+const DUST_PER_COLUMN = 23000;        // motes per 276 × 115 m column
 const DUST_N = DUST_PER_COLUMN * 21;  // 7 x-columns × 3 y-periods
 const dustGeo = new THREE.BufferGeometry();
 const dustPos = new Float32Array(DUST_N * 3);
@@ -1680,7 +1654,7 @@ function moteTexture() {
   return new THREE.CanvasTexture(c);
 }
 const dustMat = new THREE.PointsMaterial({
-  color: 0x8f8471, size: 0.045, map: moteTexture(), transparent: true, opacity: 0.5,
+  color: 0x8f8471, size: 0.055, map: moteTexture(), transparent: true, opacity: 0.55,
   sizeAttenuation: true, depthWrite: false,
 });
 // a world-anchored field lets the player drift into a mote, and a point sprite
@@ -1773,13 +1747,17 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
   // below the standing body span so they never leak into the doorways.
   for (const w of [WING_A, WING_B]) {
     const zA = w.shelf - 0.24, zB = w.shelf + 0.24;
-    for (const L of DETAIL_LEVELS) {
+    // every storey: the stair shafts (and their doorways) now run at every
+    // level; chamber doorways stay inside the detailed band, which is where
+    // the chambers themselves exist
+    for (const L of LEVELS) {
       const y0 = L * FLOOR_H;
       // openings through the shelf band: chamber doorways on every floor
-      // (the breaks repeat on each storey), stairwell doorways at every
-      // station on every floor
+      // of the band (the breaks repeat on each storey), stairwell doorways
+      // at every station on every floor
       const opens = [];
-      for (const b of BREAKS) opens.push([b + DOOR_IN0, b + DOOR_IN1]);
+      if (L >= DETAIL_MIN && L <= DETAIL_MAX)
+        for (const b of BREAKS) opens.push([b + DOOR_IN0, b + DOOR_IN1]);
       for (const m of STAIR_XS) opens.push([m - STAIR_HW, m + STAIR_HW]);
       opens.sort((p, q) => p[0] - q[0]);
       const hi = L === -1 ? -1.7 : y0 + SHELF_H;
@@ -1798,7 +1776,8 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
         // would hit a wall at the mouth
         const skips = [];
         for (const m of STAIR_XS) skips.push([m - STAIR_HW, m + STAIR_HW]);
-        for (const b of BREAKS) skips.push([b + DOOR_IN0, b + DOOR_IN1]);
+        if (L >= DETAIL_MIN && L <= DETAIL_MAX)
+          for (const b of BREAKS) skips.push([b + DOOR_IN0, b + DOOR_IN1]);
         skips.sort((p, q) => p[0] - q[0]);
         let lx0 = -600;
         for (const [a, b] of skips) {
@@ -1817,7 +1796,9 @@ for (const b of POCKET_WALL_BOXES) addBox(b.minX, b.minY, b.minZ, b.maxX, b.maxY
   // railing stops walkers at hip height; above it you may fly freely
   // per storey, at the rail's own height: walkers are stopped, but a body
   // risen above the rail top can cross over it
-  for (const i of DETAIL_LEVELS) {
+  // rails exist visually at every storey (the facade floors are walkable by
+  // no-clip and now by climbing too), so the stopper matches everywhere
+  for (const i of LEVELS) {
     const y0 = i * FLOOR_H;
     addBox(-600, y0, WING_A.rail - 0.16, 600, y0 + 1.4, WING_A.rail + 0.16);
     addBox(-600, y0, WING_B.rail - 0.16, 600, y0 + 1.4, WING_B.rail + 0.16);
@@ -1877,7 +1858,9 @@ const STAIR_SURFACES = [];
     const lz0 = Math.min(mz(RUN1), mz(LAND1)), lz1 = Math.max(mz(RUN1), mz(LAND1));
     const e0 = Math.min(mz(ENTRY1), mz(RUN0)), e1 = Math.max(mz(ENTRY1), mz(RUN0));
     const hz = mz(RUN0), ez = mz(RUN1);
-    for (const L of DETAIL_LEVELS) {
+    // walking surfaces at every storey too, so a climb continues past the
+    // old detailed band instead of dropping the walker
+    for (const L of LEVELS) {
       const y0 = L * FLOOR_H;
       for (const m of STAIR_XS) {
         STAIR_SURFACES.push({ x0: m - 1.8, x1: m + 1.8, z0: e0, z1: e1, ramp: 0, y0 });
@@ -2323,9 +2306,8 @@ function updatePlayer(dt) {
   else if (pos.x < -WRAP_X) pos.x += WRAP_PERIOD;
   // Vertical wraparound, in the chasm as well: fly past the top or sink past
   // the bottom of the storeys and the world shifts one storey-period (23
-  // storeys), so the shafts never end. In the stair pockets the thresholds
-  // sit inside the black liners; across the chasm and in the corridors the
-  // storeys are periodic, so the swap shows nothing either.
+  // storeys), so the shafts never end. Every storey carries the same pockets,
+  // slabs and rails, so the swap shows nothing either way.
   if (pos.y > WRAP_Y_TOP) pos.y -= WRAP_Y_PERIOD;
   else if (pos.y < WRAP_Y_BOT) pos.y += WRAP_Y_PERIOD;
   pos.y = Math.max(LEVEL_MIN * FLOOR_H - 6, Math.min(LEVEL_MAX * FLOOR_H + 6, pos.y));
@@ -2336,23 +2318,41 @@ function updatePlayer(dt) {
 
   updateFixtureLights(pos);
   updateStairLights(pos);
-  updateGlowLights(pos);
+  updateGlowLights(pos, dt);
 }
 
 // Home the glow pool on the doorway spots nearest the player, restricted to
 // the storeys around them: a sign two floors up throws no light into view
 // through the slabs, so the pool never pops a glow where it can be seen.
-function updateGlowLights(pos) {
+// Each light eases its intensity in and out (~0.4 s) and only moves while
+// fully dark, so a doorway leaving or joining the nearest-N set never flips
+// its pool on or off in one frame. The old scheme snapped lights between
+// spots at full intensity: the pool popped on approaching a doorway and off
+// again on retreating one foot.
+const GLOW_FADE = 5;      // intensity lerp rate, per second
+const GLOW_DARK = 0.04;   // below this a light reads as off and may move
+function updateGlowLights(pos, dt) {
   const cand = [];
   for (let i = 0; i < GLOW_SPOTS.length; i++)
     if (Math.abs(GLOW_SPOTS[i].y - pos.y) < 12) cand.push(i);
   cand.sort((a, b) => GLOW_SPOTS[a].distanceToSquared(pos) - GLOW_SPOTS[b].distanceToSquared(pos));
-  for (let i = 0; i < glowPool.length; i++) {
-    const g = glowPool[i];
-    const idx = cand[i];
-    if (idx === undefined) { g.intensity = 0; continue; }
-    g.position.copy(GLOW_SPOTS[idx]);
-    g.intensity = glowLevel;
+  const desired = cand.slice(0, glowPool.length);
+  const heldLive = (idx, self) => glowPool.some(
+    (o) => o !== self && o.userData.spot === idx && o.userData.cur > GLOW_DARK);
+  for (const g of glowPool) {
+    const s = g.userData;
+    let target = s.spot >= 0 && desired.includes(s.spot) ? glowLevel : 0;
+    if (target === 0 && s.cur <= GLOW_DARK) {
+      // dark here: free to take the nearest desired spot nobody holds live
+      const free = desired.find((idx) => !heldLive(idx, g));
+      if (free !== undefined) {
+        s.spot = free;
+        g.position.copy(GLOW_SPOTS[free]);
+        target = glowLevel;
+      }
+    }
+    s.cur += (target - s.cur) * Math.min(1, dt * GLOW_FADE);
+    g.intensity = s.cur;
   }
 }
 
@@ -2362,6 +2362,15 @@ function updateDust(dt) {
   // field repeats every WRAP_Y_PERIOD in y
   dustFall = (dustFall + dt * 0.05) % WRAP_Y_PERIOD;
   dust.position.set(0, -dustFall, 0);
+}
+
+// Pre-warm both stair-visibility program variants while the title screen is
+// up: stair lights leave the light loop past the 30 m fade (their intensity is
+// already zero there), and a changed light count recompiles every program —
+// paying for both variants at load keeps that cost out of play.
+for (const vis of [true, false]) {
+  for (const f of stairLights) f.light.visible = vis;
+  renderer.render(scene, camera);
 }
 
 const clock = new THREE.Clock();

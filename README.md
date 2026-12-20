@@ -335,3 +335,100 @@ margin (2 cm behind the book faces), never exactly flush.
 - The facade storeys above and below the detailed band are shell only —
   no chambers, stairs or colliders — but they read as the same matching
   floors across the chasm, which is all the distance shows.
+
+## Performance plan (perf pass)
+
+Measured baseline (RTX 3090, canvas 1582×965 @ dpr 1.25; GPU frame time via
+`EXT_disjoint_timer_query_webgl2` around `renderer.render`, median of timed
+renders; rAF histograms while walking / sprinting / crossing wrap seams):
+
+| | value |
+|---|---|
+| GPU frame time | 5.5 ms median / 7.5 ms worst |
+| Same at emulated 4K (3840×2160, dpr 2) | 9.1 ms median |
+| Triangles submitted per frame | ~10.3 M (`renderer.info`) |
+| Lights in scene | 28 PointLights + 1 directional + 1 hemisphere |
+| PBR materials shaded against all of them | 85 × `MeshStandardMaterial` |
+| Instanced meshes / instances | 63 / 783,958 — all `frustumCulled = false` |
+| Dust motes | 966,000 points (`frustumCulled = false`) |
+| Draw calls / programs / textures | 93 / 11 / 12 — *not* the bottleneck |
+
+Two invariants every step must preserve — they are why some "obvious"
+optimisations are not obvious:
+
+1. **No light pops.** No light may switch on/off discontinuously as the
+   viewer crosses a threshold near it (the old chasm-crossing pop: lights on
+   the far hallway popping on approaching and popping off one foot back).
+   Real lights keep their smooth `wx`/`wy` distance fades and lattice
+   phase-locking exactly as they are; displaced lighting budget moves into
+   *baked* decals / vertex light, which is static geometry and cannot pop.
+   Never a binary distance gate.
+2. **The library stays apparently infinite.** Everything the viewer can see
+   must stay present: culling / LOD only beyond the fog line (FogExp2 0.006 ⇒
+   ≥ 96 % fogged past ~300 m, ≥ 99.7 % past ~380 m) or genuinely off-frustum,
+   and any chunk gating must repeat with the wrap periods (276 m in x, 115 m
+   in y) so seam shifts change nothing visible.
+
+### Steps — each gated on a manual test before the next
+
+- [x] **Step 1 — dust field halved** *(low risk, immediate benefit; done,
+      manually tested and confirmed)*. `DUST_PER_COLUMN` 46 000 → 23 000
+      (966 k → 483 k motes); mote size 0.045 → 0.055 and opacity 0.5 → 0.55
+      so perceived density stays close to the old field. A pure point-sprite
+      change: no light, no geometry, no seam involvement — invariant-safe by
+      construction. The vertex stage still processed every mote every frame,
+      which is the cost this removes.
+- [x] **Step 2 — trim the real-light pool, fix the glow-pop** *(done, awaiting
+      manual test)*. Three changes, all pop-free by construction:
+      1. **Glow-pool fade.** `updateGlowLights` used to snap each of the 8 exit
+         glow lights to the nearest doorway spot at full intensity and zero the
+         rest in one frame — the green pools popped on approaching a doorway and
+         off on retreating a foot (the original chasm-crossing pop repro).
+         Each light now eases intensity over ~0.4 s and only moves while fully
+         dark, so a doorway joining/leaving the nearest-N set fades instead of
+         switching. Measured max per-frame intensity change during a full
+         re-home: 0.075 (was an instant 0.9 / 2.2 step).
+      2. **Fixture pool 7 → 5 per wing.** The outer pair sat at dx 15–21 m where
+         the `wx` fade already held them at ≤ 10 % intensity; the baked decals
+         carry the distance either way. Removes 4 lights from every fragment's
+         light loop with no visible change.
+      3. **Stair lights leave the loop when faded out.** `wx` takes them to zero
+         intensity 30 m from any station; they now also go `visible = false`
+         there (invisible lights never reach the render state, so they cost no
+         shader work) and come back while still at zero, so intensity never
+         steps. Both program variants are pre-warmed behind the title screen at
+         load, so the light-count change never recompiles mid-play.
+      Shader-loop point lights at spawn: 28 → 18 (10 fixture + 8 glow; stair 6
+      hidden far from stations). In-session A/B (stair forced visible, 24 vs 18
+      lights, same view) showed no measurable GPU delta on the RTX 3090 at
+      2048 px wide — the frame is rasterisation-bound (10.3 M tris), so the win
+      is headroom for fragment-bound GPUs and resolutions, not a frame-time cut
+      here. `wx` / `wy` / stair-slide fades untouched; verify: fly across the
+      chasm and back, walk the wrap seams, lights-out (`L`).
+- [x] **Step 2b — stair shafts at every storey (dead-end fix)** *(done, awaiting
+      manual test)*. Climbing past the top of the detailed band (level +11)
+      used to dead-end: above it only facade-only storeys existed, capped by
+      black "void" discs and hidden behind black shaft liners, so the flights
+      stopped in mid-air over a black void (and the same oddity repeated below
+      the band). The stair build loop, the pocket-wall colliders, the shelf-band
+      doorway gaps, the rail stoppers and the walking surfaces (`STAIR_SURFACES`)
+      now run for **every** storey in `LEVELS`, not just `DETAIL_LEVELS`; the
+      black void caps and liners are gone because the shafts now run to the roof
+      and pit slabs, both far beyond the fog line. Every storey carries identical
+      pockets, so the vertical wrap stays invisible (verified A/B at the seam:
+      same structure either side). Chamber doorways in the shelf-band collider
+      sheet stay band-only, where the chambers actually are. Cost: ~30 k extra
+      stair instances (~+0.4 M tris, ~3-4 % of the frame) — exactly the geometry
+      Step 3's chunking will cull beyond the fog margin. Verified: pocket-mouth
+      and climb tests at level 12 (above the old band) show lit, continuing
+      shafts and working walking surfaces; console clean.
+- [ ] **Step 3 — stop submitting fogged-out geometry** *(medium-high risk,
+      biggest triangle win)*. Split the giant instanced meshes (facades,
+      shelves, rails) into spatial chunks; frustum-cull chunks and
+      distance-cull / LOD only beyond the ~380 m fog margin; chunk gating
+      periodic with the wraps. Verify: seam crossings in both axes, looking up
+      and down the shaft, screenshot diffs at chunk boundaries, GPU timer.
+- [ ] **Step 4 — optional polish knobs** *(only if a step above still leaves
+      frame time high)*: cap `setPixelRatio` for HiDPI displays, scope the
+      E-inspect raycast to tagged meshes instead of all 784 k instances,
+      lower-poly clock rims, MSAA → FXAA if edge quality allows.
