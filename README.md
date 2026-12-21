@@ -1,5 +1,9 @@
 # The Library — a 3D recreation of the Hell in *A Short Stay in Hell*
 
+**[▶ Play online](https://libraryhell.michaelfiguresitout.com/)** — the scene is
+published on GitHub Pages; no install needed. Everything below covers running
+it locally instead.
+
 A walkable/flyable 3D scene of the infinite library from Steven L. Peck's
 *A Short Stay in Hell* (an afterlife retelling of Borges' *The Library of
 Babel*), built with three.js. No build step, no dependencies to install —
@@ -37,6 +41,8 @@ then open <http://localhost:8787/>.
 | `0`                 | back to the title                   |
 | `H`                 | hide/show help card and HUD         |
 | `Ctrl-Q`            | exit — closes the server and the browser tab |
+| `G`                 | open the public GitHub repo in a new tab      |
+| `B`                 | open the book's Amazon page in a new tab      |
 
 > **Mouse bounds.** There is no pointer capture: looking always means holding
 > the left button and dragging inside the window, so the mouse can never spin
