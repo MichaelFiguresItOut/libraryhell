@@ -2366,6 +2366,11 @@ document.addEventListener('mousemove', (e) => {
   pitch = Math.max(-PITCH_LIM, Math.min(PITCH_LIM, pitch - dy * LOOK_SENS));
 });
 
+// help-card link keys: open in a new tab so the scene never navigates away;
+// keydown is a user gesture, so popups are allowed
+const LINK_GITHUB = 'https://github.com/MichaelFiguresItOut/libraryhell';
+const LINK_BUY_BOOK = 'https://www.amazon.com/dp/0983748446';
+
 document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space') e.preventDefault();
@@ -2393,6 +2398,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') inspect();
   // H hides the whole UI: the help card and the top HUD strip together
   if (e.code === 'KeyH') { helpEl.classList.toggle('hidden'); hudEl.classList.toggle('hidden'); }
+  if (e.code === 'KeyG') window.open(LINK_GITHUB, '_blank');
+  if (e.code === 'KeyB') window.open(LINK_BUY_BOOK, '_blank');
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => {
