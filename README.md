@@ -410,3 +410,15 @@ The rule going forward: chamber surfaces must never receive warm-dominant
 point light, hall-side surfaces never receive the green glow, and no smooth
 full-screen ramp (shader or CSS) ships at all; dither only breaks
 quantisation bands, not the perceived ring.
+
+## Attribution & Copyright
+
+This is an unofficial, non-commercial fan project inspired by *A Short Stay in Hell* (© 2012 Steven L. Peck, published by Strange Violin Editions). 
+
+All quotes, excerpts, and literary concepts from the book remain the sole property of Steven L. Peck and Strange Violin Editions, and are used here under fair use for transformative, non-commercial purposes. This project is not affiliated with or endorsed by the author or publisher.
+
+If you enjoy this visualization, please support the author and [buy the book](https://strangeviolineditions.com/catalog/a-short-stay-in-hell/).
+
+## License
+
+The source code in this repository is licensed under the MIT License. **This license applies strictly to the original code and 3D assets created for this project; it does not grant any rights to the copyrighted text or quotes from *A Short Stay in Hell*.**
