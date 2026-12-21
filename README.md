@@ -326,6 +326,38 @@ The rule going forward: no two visible faces share a plane. Overlapping
 solids bury into each other (sides into pocket walls) or offset by a clear
 margin (2 cm behind the book faces), never exactly flush.
 
+## Light leaks and banded gradients (halos, moiré)
+
+Two artefacts showed up on the flat plaster chamber walls, both cured in
+`js/main.js` / `css/style.css`:
+
+1. **Oblong halos.** The scene has no shadow maps, so every point light
+   lights every surface: the warm hallway fixtures and stairwell lamps
+   (`0xfff3da`) leaked straight through the plaster into the sealed chambers
+   and painted an oblong pool on walls that should only ever receive the
+   faint green exit glow. Three.js filters light layers against the camera,
+   not per object, so there is no built-in way to mask a light from one set
+   of surfaces. The fix is a shader patch (`noHallLeak`): on the chamber-only
+   material clones (`matPlasterIn`, `matCarpetIn`, `matRoomCeil`) the point
+   light loop in `lights_fragment_begin` zeroes any light whose colour is
+   warm-dominant (`r > g`), which is exactly the fixture/stairwell family.
+   The exit-sign glow (`0x44ff88`, green-dominant) passes the test and still
+   pools in the chambers at night, as the book describes. Hallway surfaces
+   keep the unpatched materials, so their fixture pools are unchanged.
+2. **Ripple bands / a perceived ring.** Smooth lighting gradients quantise
+   into visible steps on an 8-bit output. Part of that gradient was not in
+   the scene at all: the CSS `#vignette` overlay's radial ramp read, on a
+   flat wall, as an oblong halo painted on the surface. Softening the stops
+   was not enough — at native resolution the point where its alpha starts to
+   rise still produces a Mach-band ring on a featureless wall — so the
+   overlay was removed entirely (framing comes from fog and light falloff).
+   `dithering: true` remains on every smooth plaster and carpet material so
+   scene-side ramps dissolve into noise instead of bands.
+
+The rule going forward: chamber surfaces must never receive warm-dominant
+point light, and no smooth full-screen ramp (shader or CSS) ships at all —
+dither only breaks quantisation bands, not the perceived ring.
+
 ## Honest limitations
 
 - The library is big (1.6 km corridor, 145 stacked storeys of which 23 are

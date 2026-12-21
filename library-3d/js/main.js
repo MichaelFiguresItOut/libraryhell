@@ -436,9 +436,9 @@ const carpetTex = texCarpet();
 const concreteTex = texConcrete();
 const bookTex = texBooks();
 
-const matCarpet   = new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.96 });
+const matCarpet   = new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.96, dithering: true });
 const matConcrete = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.92 });
-const matPlaster  = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95 });
+const matPlaster  = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, dithering: true });
 const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.7, metalness: 0.25 });
 const matRail     = new THREE.MeshStandardMaterial({ color: 0x77402e, roughness: 0.58, metalness: 0.45 });
 const matFixture  = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, emissive: 0xfff3da, emissiveIntensity: 1.5, roughness: 0.4 });
@@ -476,6 +476,35 @@ const matMirror   = new THREE.MeshStandardMaterial({ color: 0xa8b8c4, roughness:
 // chamber ceiling: reads as dimly lit plaster while the lights are on,
 // goes dark at night like the rest of the chamber
 const matRoomCeil = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, emissive: 0x7a746a, emissiveIntensity: 0.55 });
+
+// --- chamber-interior light mask ------------------------------------------
+// The hall fixture and stairwell point lights carry no shadow maps, so their
+// light passes straight through solid plaster and lands on chamber walls as
+// oblong pools — the "halo" artifact — whose smooth gradients then quantise
+// into visible moire bands on 8-bit output.  Chambers are sealed interiors:
+// hall lighting must not contribute to them.  The greenish exit-sign glow
+// (g > r) has to keep spilling in, so instead of dropping every point light
+// on these materials we zero warm-dominant point lights per fragment by
+// inlining a patched lights_fragment_begin chunk (the fixture/stairwell lamp
+// colour 0xfff3da is warm-dominant; the exit glow 0x44ff88 is not).  These
+// surfaces also get dithering so any residual gradient quantisation dithers
+// out instead of banding.
+const HALL_LEAK_MARK = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+const HALL_LEAK_KILL = HALL_LEAK_MARK +
+    '\n\t\tif ( pointLight.color.r > pointLight.color.g ) directLight.color = vec3( 0.0 );';
+function noHallLeak(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.replace(HALL_LEAK_MARK, HALL_LEAK_KILL)
+    );
+  };
+  mat.dithering = true;
+  return mat;
+}
+const matPlasterIn = noHallLeak(matPlaster.clone());  // chamber walls / soffits
+const matCarpetIn  = noHallLeak(matCarpet.clone());   // chamber floors
+noHallLeak(matRoomCeil);                              // chamber ceilings (chamber-only material)
 // door-lintel soffit: plaster colour like matRoomCeil but a gentler emissive
 // floor, so the lintel's unlit underside doesn't read as a black wedge above
 // the doorway (setLights keeps it in step with the room ceilings)
@@ -1351,9 +1380,9 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // so past the jamb it read as a bump-out ridge in the reveal.
           const rx = bx, zFront = mir(WING_A.shelf - 0.20), zBack = mir(-10.7);
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('rfloor', 'chamber', roomFloorGeo, matCarpet, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('rfloor', 'chamber', roomFloorGeo, matCarpetIn, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });
 
           // seven beds: metal frames like the railing, white mattresses
@@ -1417,16 +1446,16 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // All fixtures tagged 'chamber' so E-inspect works on them.
           // side walls continuing the chamber walls back to the new back wall,
           // the new back wall itself, and floor/ceiling patches for the room
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 3.4, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 3.5, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx, y0 + 1.65, mir(-13.0), { sx: 7.2, sy: 3.3, sz: 0.2 });
-          addIM('rfloor', 'chamber', roomFloorGeoB, matCarpet, rx, y0 + 0.02, mir(-11.8), { rx: -Math.PI / 2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx - 3.4, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.5, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx, y0 + 1.65, mir(-13.0), { sx: 7.2, sy: 3.3, sz: 0.2 });
+          addIM('rfloor', 'chamber', roomFloorGeoB, matCarpetIn, rx, y0 + 0.02, mir(-11.8), { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeoB, matRoomCeil, rx, y0 + 3.28, mir(-11.8), { rx: Math.PI / 2 });
           // bedroom back wall, split around the bathroom doorway (middle-west):
           // solid west segment + solid east segment + header over the opening
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx - 2.4, y0 + 1.65, zBack, { sx: 2.4, sy: 3.3, sz: 0.2 });
-          addIM('chwall', 'chamber', unitBox, matPlaster, rx + 1.8, y0 + 1.65, zBack, { sx: 3.6, sy: 3.3, sz: 0.2 });
-          addIM('chsoffit', 'chamber', unitBox, matPlaster, rx - 0.6, y0 + 2.7, zBack, { sx: 1.2, sy: 1.2, sz: 0.2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx - 2.4, y0 + 1.65, zBack, { sx: 2.4, sy: 3.3, sz: 0.2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 1.8, y0 + 1.65, zBack, { sx: 3.6, sy: 3.3, sz: 0.2 });
+          addIM('chsoffit', 'chamber', unitBox, matPlasterIn, rx - 0.6, y0 + 2.7, zBack, { sx: 1.2, sy: 1.2, sz: 0.2 });
           // shower in the far (east) corner: tray, arm and head
           addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-12.2), { sx: 1.2, sy: 0.12, sz: 1.2 });
           addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-12.5), { sx: 0.35, sy: 0.05, sz: 0.05 });
