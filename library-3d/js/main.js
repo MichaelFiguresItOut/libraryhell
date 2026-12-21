@@ -2329,7 +2329,7 @@ function exitGame() {
 
 function exitToOverlay(msg) {
   overlay.classList.remove('hidden');
-  enterPrompt.textContent = 'MOVE OR CLICK TO RESUME';
+  enterPrompt.textContent = '[ Move or click to Resume ]';
   dragging = false;
   for (const k in keys) keys[k] = false;
   if (msg) flash(msg);

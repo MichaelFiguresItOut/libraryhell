@@ -93,16 +93,15 @@ html, body {
   color: #e6ddc4; text-shadow: 0 0 30px rgba(180, 150, 90, 0.25);
   margin-bottom: 26px; font-variant: small-caps;
 }
-#overlay .quote {
-  font-style: italic; font-size: 15px; line-height: 1.7; color: #b3a88d;
-  margin-bottom: 30px;
+#overlay .tagline {
+  font-style: italic; font-size: 20px; line-height: 1.6;
+  color: #b3a88d; margin-bottom: 14px;
 }
-#overlay .controls {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px;
-  font-family: "Courier New", monospace; font-size: 12px; color: #9a9077;
-  margin-bottom: 36px;
+#overlay .desc {
+  font-style: italic; font-size: 15px; line-height: 1.7; color: #9a9077;
+  max-width: 640px; margin: 0 auto 36px auto;
 }
-#overlay .controls b { color: #ded4b8; }
+#overlay .desc em { color: #cfc09a; }
 #enter-prompt {
   font-family: "Courier New", monospace; font-size: 15px; letter-spacing: 5px;
   color: #cfc09a; animation: pulse 2.2s ease-in-out infinite;
