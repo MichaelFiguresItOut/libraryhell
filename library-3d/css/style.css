@@ -106,6 +106,10 @@ html, body {
   font-family: "Courier New", monospace; font-size: 15px; letter-spacing: 5px;
   color: #cfc09a; animation: pulse 2.2s ease-in-out infinite;
 }
+#overlay #credit {
+  font-family: "Courier New", monospace; font-size: 12px; letter-spacing: 1px;
+  color: #8a7f66; margin-top: 22px;
+}
 #overlay .foot {
   margin-top: 34px; font-size: 11px; line-height: 1.6; color: #6f6650;
   font-style: italic;
