@@ -201,8 +201,12 @@ for (const bx of BREAKS) {
     // sliver of hall air: at the old -4.08 the rejection let motes spawn
     // inside the solid band, where their point sprites poke through the inner
     // face and read as stray specks hanging in the bedroom.
-    const zFront = mir(WING_A.shelf + 0.44), zBack = mir(-12.9);
-    CHAMBER_RECTS.push({ x0: bx - 3.5, x1: bx + 3.5,
+    // The back, side and height bounds get the same margin treatment: a mote
+    // centred in the wall slab or floor/ceiling slab still renders half of its
+    // ~5.5 cm sprite past the inner face, which reads as stray specks inside
+    // the chamber (the old flush -12.9 back bound left exactly those).
+    const zFront = mir(WING_A.shelf + 0.44), zBack = mir(-13.25);
+    CHAMBER_RECTS.push({ x0: bx - 3.75, x1: bx + 3.75,
                          z0: Math.min(zFront, zBack), z1: Math.max(zFront, zBack) });
   }
 }
@@ -1527,8 +1531,14 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-11.3), { sx: 0.24, sy: 0.84, sz: 0.24 });
           addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-11.3));
           // full-length mirror: bottom edge 6 in (0.15 m) off the floor, top
-          // edge where the old half-height glass ended
-          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.305, y0 + 1.25, mir(-12.3), { sx: 0.07, sy: 2.2, sz: 1.0 });
+          // edge where the old half-height glass ended. Shifted 6 in toward the
+          // toilet side (the left of someone facing it) away from the back-wall
+          // corner: hugging that corner made the narrow end slot read as the
+          // wall showing through the glass, and the ink spacer that used to
+          // plug it only read as a black line. The shift goes into mir()'s
+          // parameter so wing B's mirrored room keeps the same relation to its
+          // toilet and corner instead of burying the glass in the back wall.
+          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.305, y0 + 1.25, mir(-12.335 + FOOT / 2), { sx: 0.05, sy: 2.2, sz: 1.07 });
           // the paper goods the story lists: toilet paper, tissue and soap in
           // a pump bottle (but no toothbrushes or razors)
           addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-11.3), { sx: 0.2, sy: 0.04, sz: 0.4 });
@@ -1796,7 +1806,8 @@ const STAIR_POCKET_Z0 = -10.6, STAIR_POCKET_Z1 = -3.9;
 function inEnclosedRoom(x, y, z) {
   const ly = y - Math.floor(y / FLOOR_H) * FLOOR_H;   // height above storey floor
   for (const r of CHAMBER_RECTS) {
-    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && ly < CHAMBER_CEIL) return true;
+    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 &&
+        ly > -0.25 && ly < CHAMBER_CEIL + 0.25) return true;
   }
   for (const m of STAIR_XS) {
     if (x >= m - ZONE_ST && x <= m + ZONE_ST &&
@@ -2553,15 +2564,25 @@ function updateGlowLights(pos, dt) {
     if (Math.abs(GLOW_SPOTS[i].y - pos.y) < 12) cand.push(i);
   cand.sort((a, b) => GLOW_SPOTS[a].distanceToSquared(pos) - GLOW_SPOTS[b].distanceToSquared(pos));
   const desired = cand.slice(0, glowPool.length);
-  const heldLive = (idx, self) => glowPool.some(
-    (o) => o !== self && o.userData.spot === idx && o.userData.cur > GLOW_DARK);
+  // Claim spots before anyone reassigns: the old heldLive() only counted
+  // lights already ramped above GLOW_DARK, so on the first frame (and every
+  // time the set refreshed while all eight were still dark) each light saw
+  // desired[0] as "nobody holds it" and they all stacked on one doorway at
+  // eight-fold intensity — a blown green wedge on the floor beside one sign
+  // while the rest stood dark. A claim set keeps the pool one light per spot.
+  const claimed = new Map();
+  for (const g of glowPool) {
+    const s = g.userData;
+    if (s.spot >= 0 && desired.includes(s.spot)) claimed.set(s.spot, g);
+  }
   for (const g of glowPool) {
     const s = g.userData;
     let target = s.spot >= 0 && desired.includes(s.spot) ? glowLevel : 0;
     if (target === 0 && s.cur <= GLOW_DARK) {
-      // dark here: free to take the nearest desired spot nobody holds live
-      const free = desired.find((idx) => !heldLive(idx, g));
+      // dark here: free to take the nearest desired spot nobody claims
+      const free = desired.find((idx) => !claimed.has(idx));
       if (free !== undefined) {
+        claimed.set(free, g);
         s.spot = free;
         g.position.copy(GLOW_SPOTS[free]);
         target = glowLevel;
