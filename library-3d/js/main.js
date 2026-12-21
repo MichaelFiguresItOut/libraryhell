@@ -1528,7 +1528,7 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('sinkbasin', 'chamber', sinkGeo, matKiosk, rx + 3.2, y0 + 0.89, mir(-11.3));
           // full-length mirror: bottom edge 6 in (0.15 m) off the floor, top
           // edge where the old half-height glass ended
-          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.3, y0 + 1.25, mir(-12.3), { sx: 0.03, sy: 2.2, sz: 1.0 });
+          addIM('mirror', 'mirror', unitBox, matMirror, rx - 3.305, y0 + 1.25, mir(-12.3), { sx: 0.07, sy: 2.2, sz: 1.0 });
           // the paper goods the story lists: toilet paper, tissue and soap in
           // a pump bottle (but no toothbrushes or razors)
           addIM('woodshelf', 'door', unitBox, matWoodDark, rx + 3.28, y0 + 1.15, mir(-11.3), { sx: 0.2, sy: 0.04, sz: 0.4 });
@@ -2159,12 +2159,12 @@ const LOOK_TEXT = {
   kiosk: ['THE FOOD KIOSK', 'The food kiosk will provide whatever you would like to eat. Just ask for it. … In front of every clock in the hallway was a small kiosk near the railing.'],
   bed: ['THE BEDS', 'I peered into the closest and found it led to a small chamber furnished with seven neatly made beds, the frame being constructed of the same metal that fashioned the railing. On each bed was a mattress, fitted sheets, pillow, a blanket, and a smock identical to the one I was wearing.'],
   chamber: ['THE CHAMBER', 'Attached to the little bedroom was a spacious bathroom with a shower, sink, and a generous full-length mirror on the wall opposite the sink. There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
-  fountain: ['THE FOUNTAIN', 'There was also a drinking fountain near the entrance. … I decided to try to see if I could get a glass of warm milk to help me sleep.'],
+  fountain: ['THE FOUNTAIN', 'There was also a drinking fountain near the entrance.'],
   mirror: ['THE MIRROR', 'I looked in the mirror and discovered not the gaunt, forty-five-year-old dying-of-cancer me that stared back from the glass the last time I looked at my reflection, but a fit version of my twenty-five-year-old self.'],
   door: ['THE DOOR', 'There were no necessities like toothbrushes or razors of any kind; however, there was toilet paper, tissue, and soap in a pump bottle.'],
   floor: ['THE FLOOR', 'The floor was carpeted with the drab, gray, highly functional carpet that seems ubiquitous in public buildings.'],
   ceiling: ['THE CEILING', 'I was on an upper floor of a vast building. The floors on the other side of the chasm looked like a series of matching floors to the one on which I stood.'],
-  light: ['THE LIGHTS', 'The lights came on as quickly as they had gone out the night before. I surveyed my surroundings carefully for the first time.'],
+  light: ['THE LIGHTS', 'The lights came on as quickly as they had gone out the night before.'],
   wall: ['THE WALLS', 'I turned back to investigate my surroundings. … I could see that such breaks in the rows of books occurred about every three hundred yards or so on each floor. The breaks were identical.'],
   slot: ['THE SLOT', '…find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
   unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the floor, the ceiling or the lights.'],
