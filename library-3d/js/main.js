@@ -1539,7 +1539,10 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
             // wall, interior side for the corner beds), toes along the bed
             // axis; offsets run from the bed centre and the domes sink 1 cm
             // into the carpet so nothing floats or z-fights the floor plane
-            const slipSide = ry0 === Math.PI / 2 ? -0.65 : 0.65;
+            // the far half of the chasm mirrors z (rym), so the safe side
+            // flips with it: without the sign flip the corner beds' pairs
+            // land in the back wall and the west column's in the west wall
+            const slipSide = (ry0 === Math.PI / 2 ? -0.65 : 0.65) * (side > 0 ? 1 : -1);
             for (const s of [1, -1]) {
               // side by side like feet stood together: the pair splits across
               // the bed axis, both toes pointing down the lane
