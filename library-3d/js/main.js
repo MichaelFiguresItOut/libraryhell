@@ -579,6 +579,9 @@ const smockTopGeo = (() => {
   g.translate(0, -0.015, 0);            // centre the slab on the instance origin
   return g;
 })();
+// slippers: a flattened half-ellipsoid reads as a soft shoe at bed scale
+// where a box reads as a brick; instanced per bed and scaled per pair
+const slipperGeo = new THREE.SphereGeometry(0.5, 12, 8);
 const matBlanket  = new THREE.MeshStandardMaterial({ color: 0x6d6a5e, roughness: 0.95 });
 const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness: 0.92 });
 
@@ -1529,6 +1532,21 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
             for (const s of [1, -1]) {
               sp = smAt(-0.06, s * 0.27);
               addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.638, sp[1], { ry: smYaw - s * 0.3, sx: 0.11, sy: 0.03, sz: 0.34 });
+            }
+            // a pair of slippers on the open floor lane beside each bed: the
+            // foot strip is pinched between the frame and the chamber wall,
+            // so the pair sits alongside (side chosen away from the nearest
+            // wall, interior side for the corner beds), toes along the bed
+            // axis; offsets run from the bed centre and the domes sink 1 cm
+            // into the carpet so nothing floats or z-fights the floor plane
+            const slipSide = ry0 === Math.PI / 2 ? -0.65 : 0.65;
+            for (const s of [1, -1]) {
+              // side by side like feet stood together: the pair splits across
+              // the bed axis, both toes pointing down the lane
+              const dW = slipSide + s * 0.07;
+              const lx = px + smu * 0.8 + smc * dW;
+              const lz = pz + smc * 0.8 - smu * dW;
+              addIM('slipper', 'bed', slipperGeo, matSmock, lx, y0 + 0.045, lz, { ry, sx: 0.1, sy: 0.07, sz: 0.26 });
             }
           }
 
