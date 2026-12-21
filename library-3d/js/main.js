@@ -561,6 +561,24 @@ noGlowLeak(matConcrete);
 // floor, so the lintel's unlit underside doesn't read as a black wedge above
 // the doorway (setLights keeps it in step with the room ceilings)
 const matSmock    = new THREE.MeshStandardMaterial({ color: 0xe9e5da, roughness: 0.94 });
+// the laid-flat smock's top piece: a rectangle with a half-circle neck notch
+// cut out of the head edge (the story's "hole cut out at the top"), extruded
+// to a 3 cm slab so it reads like cloth laid on the blanket, not a panel
+const smockTopGeo = (() => {
+  const W = 0.17, L = 0.15, R = 0.08;   // half-width, half-length, neck radius
+  const s = new THREE.Shape();
+  s.moveTo(-W, -L);
+  s.lineTo(W, -L);
+  s.lineTo(W, L);
+  s.lineTo(R, L);
+  s.absarc(0, L, R, 0, Math.PI, true);  // half-circle notch bulging into the cloth
+  s.lineTo(-W, L);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 16 });
+  g.rotateX(-Math.PI / 2);              // shape plane lies flat, extrusion becomes thickness
+  g.translate(0, -0.015, 0);            // centre the slab on the instance origin
+  return g;
+})();
 const matBlanket  = new THREE.MeshStandardMaterial({ color: 0x6d6a5e, roughness: 0.95 });
 const matShelfBack = new THREE.MeshStandardMaterial({ color: 0x2b251f, roughness: 0.92 });
 
@@ -1492,18 +1510,18 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
                   px + Math.sin(ry), y0 + 0.44, pz + Math.cos(ry),
                   { ry, sx: 0.94, sy: 0.32, sz: 0.04 });
             // the smock lies out flat on the blanket, the way a garment would
-            // be laid on a bed: collar, body, flared skirt and two sleeves —
-            // the story never says it was folded, and a bundle read as
-            // white blocks. Offsets run along the bed (du) and across it (dw)
+            // be laid on a bed: a top piece with a half-circle neck notch cut
+            // out of the head edge (the story's "hole cut out at the top"),
+            // flared skirt and two sleeves; the story never says it was
+            // folded, and a bundle read as white blocks. Offsets run along
+            // the bed (du) and across it (dw)
             const smYaw = ry;
             const smu = Math.sin(ry), smc = Math.cos(ry);
             const smx = px + smu * 0.35, smz = pz + smc * 0.35;   // blanket centre
             const smAt = (du, dw) => [smx + smu * du + smc * dw,
                                       smz + smc * du - smu * dw];
-            let sp = smAt(-0.24, 0);
-            addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.2, sy: 0.03, sz: 0.07 });
-            sp = smAt(-0.04, 0);
-            addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.34, sy: 0.03, sz: 0.3 });
+            let sp = smAt(-0.04, 0);
+            addIM('smockTop', 'bed', smockTopGeo, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw });
             sp = smAt(0.26, 0);
             addIM('smock', 'bed', unitBox, matSmock, sp[0], y0 + 0.64, sp[1], { ry: smYaw, sx: 0.44, sy: 0.03, sz: 0.3 });
             // sleeves splayed out past the skirt's width so the silhouette
