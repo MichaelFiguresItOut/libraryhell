@@ -201,11 +201,19 @@ for (const bx of BREAKS) {
     // sliver of hall air: at the old -4.08 the rejection let motes spawn
     // inside the solid band, where their point sprites poke through the inner
     // face and read as stray specks hanging in the bedroom.
-    // The back, side and height bounds get the same margin treatment: a mote
-    // centred in the wall slab or floor/ceiling slab still renders half of its
-    // ~5.5 cm sprite past the inner face, which reads as stray specks inside
-    // the chamber (the old flush -12.9 back bound left exactly those).
-    const zFront = mir(WING_A.shelf + 0.44), zBack = mir(-13.25);
+    // The back and side bounds get the same margin treatment: a mote centred
+    // in the wall slab still renders half of its ~5.5 cm sprite past the inner
+    // face, which reads as stray specks inside the chamber (the old flush -12.9
+    // back bound left exactly those). The rejection is footprint-only with no
+    // height test: the whole field drifts (dust.position.y = -dustFall), so a
+    // mote parked in the slab band above or below the chamber sweeps through
+    // the room's height window on every wrap cycle and speckles the air inside.
+    // Slab-band motes are invisible at rest, so dropping them costs no dust.
+    // Front bound clears the panel/wall band (-4.08..-3.60), the inner face
+    // and the doorway threshold sliver: at +0.44 motes parked at z ~ -3.3
+    // (threshold air) survived rejection and, under the field drift, speckled
+    // the room's height window at the doorway.
+    const zFront = mir(WING_A.shelf + 1.2), zBack = mir(-13.25);
     CHAMBER_RECTS.push({ x0: bx - 3.75, x1: bx + 3.75,
                          z0: Math.min(zFront, zBack), z1: Math.max(zFront, zBack) });
   }
@@ -1801,13 +1809,10 @@ const DUST_N = DUST_PER_COLUMN * 21;  // 7 x-columns × 3 y-periods
 // stairwell pockets) are rejection-sampled empty so no mote ever hangs inside
 // one. Chambers are 3.28 m tall per storey; the stair pockets run the full
 // storey height because the flights climb through them.
-const CHAMBER_CEIL = 3.28;
 const STAIR_POCKET_Z0 = -10.6, STAIR_POCKET_Z1 = -3.9;
 function inEnclosedRoom(x, y, z) {
-  const ly = y - Math.floor(y / FLOOR_H) * FLOOR_H;   // height above storey floor
   for (const r of CHAMBER_RECTS) {
-    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 &&
-        ly > -0.25 && ly < CHAMBER_CEIL + 0.25) return true;
+    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
   }
   for (const m of STAIR_XS) {
     if (x >= m - ZONE_ST && x <= m + ZONE_ST &&
