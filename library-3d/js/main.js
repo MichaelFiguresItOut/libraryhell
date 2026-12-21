@@ -1135,7 +1135,9 @@ function holedSlab(batch, yC, zc, sx, sy, sz, w) {
     }
   }
   uprights.finish();
-  uprights.mesh.userData.look = 'books';
+  // boards and dividers are the bookcase carpentry, not volumes: tag them
+  // so E on the brown shelf / side walls describes the bookcase itself
+  uprights.mesh.userData.look = 'bookcase';
 }
 
 // --- the railing: soft brownish-red pipe, zoo-fence style -------------------
@@ -2187,6 +2189,7 @@ const LOOK_TEXT = {
   ceiling: ['THE CEILING', 'I was on an upper floor of a vast building. The floors on the other side of the chasm looked like a series of matching floors to the one on which I stood.'],
   light: ['THE LIGHTS', 'The lights came on as quickly as they had gone out the night before.'],
   wall: ['THE WALLS', 'I turned back to investigate my surroundings. … I could see that such breaks in the rows of books occurred about every three hundred yards or so on each floor. The breaks were identical.'],
+  bookcase: ['THE BOOKCASES', 'It struck me as nothing so much as a prison block with books arranged on shelves on each floor rather than jail cells. … There were more than a million books lining the shelves that stretched up, down, and side to side as far as the eye could see.'],
   slot: ['THE SLOT', '…find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
   unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the floor, the ceiling or the lights.'],
 };
