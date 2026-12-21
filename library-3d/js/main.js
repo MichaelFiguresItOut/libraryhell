@@ -1907,7 +1907,7 @@ function setLights(on) {
     matKioskSign.emissiveIntensity = 0.35;
     fog.color.copy(fogDay); fog.density = 0.006;
     scene.background.copy(fogDay);
-    lightstateEl.textContent = 'LIGHTS ON — 6:00 A.M.';
+    lightstateEl.textContent = 'LIGHTS ON: 6:00 A.M.';
   } else {
     hemi.intensity = 0.05; hemi.color.set(0x2a3a2e); hemi.groundColor.set(0x0a0c08);
     dir.intensity = 0.02;
@@ -1918,7 +1918,7 @@ function setLights(on) {
     matKioskSign.emissiveIntensity = 0;
     fog.color.copy(fogNight); fog.density = 0.0085;
     scene.background.copy(fogNight);
-    lightstateEl.textContent = 'LIGHTS OUT — 10:00 P.M.';
+    lightstateEl.textContent = 'LIGHTS OUT: 10:00 P.M.';
   }
   matRoomCeil.emissiveIntensity = on ? 0.5 : 0.04;
   matClock.map = matClock.emissiveMap = on ? texClockDay : texClockNight;
@@ -2191,7 +2191,7 @@ const LOOK_TEXT = {
   wall: ['THE WALLS', 'I turned back to investigate my surroundings. … I could see that such breaks in the rows of books occurred about every three hundred yards or so on each floor. The breaks were identical.'],
   bookcase: ['THE BOOKCASES', 'It struck me as nothing so much as a prison block with books arranged on shelves on each floor rather than jail cells. … There were more than a million books lining the shelves that stretched up, down, and side to side as far as the eye could see.'],
   slot: ['THE SLOT', '…find the book describing your earthly life story (without errors, e.g., in spelling, grammar, etc.) and submit the story through the slot below this sign. If the story is accepted, you will be admitted into a glorious heaven filled with wonders and joys beyond your imagination.'],
-  unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same — shelves, carpet, concrete: the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the floor, the ceiling or the lights.'],
+  unknown: ['NOTHING IN PARTICULAR', 'You see only more of the same: shelves, carpet, concrete, the endless machinery of the library. Aim at the railing, the chasm, a clock, a kiosk, a sign, its slot, the beds, the fountain, the mirror, the floor, the ceiling or the lights.'],
 };
 
 const mouseNDC = new THREE.Vector2(0, 0);
@@ -2310,7 +2310,7 @@ function startGame() {
   overlay.classList.add('hidden');
   if (!started) {
     started = true;
-    flash('YEAR 0000000 · DAY 1 — YOU AWOKE IN THE CORRIDOR', 3600);
+    flash('YEAR 0000000 · DAY 1. YOU AWOKE IN THE CORRIDOR', 3600);
   }
 }
 
@@ -2323,7 +2323,7 @@ function exitGame() {
   navigator.sendBeacon('__exit');
   window.close();
   setTimeout(() => {
-    exitToOverlay('SESSION ENDED — SERVER CLOSED, YOU CAN CLOSE THIS TAB');
+    exitToOverlay('SESSION ENDED. SERVER CLOSED, YOU CAN CLOSE THIS TAB');
   }, 400);
 }
 
@@ -2385,15 +2385,15 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') {
     noClip = !noClip;
     ncState.textContent = noClip ? ' · NO-CLIP' : '';
-    flash(noClip ? 'NO-CLIP ON — WALLS AND FLOORS ARE NO LONGER SOLID'
-                 : 'NO-CLIP OFF — WALLS AND FLOORS ARE SOLID AGAIN');
+    flash(noClip ? 'NO-CLIP ON: WALLS AND FLOORS ARE NO LONGER SOLID'
+                 : 'NO-CLIP OFF: WALLS AND FLOORS ARE SOLID AGAIN');
     // gravity resumes the moment no-clip lifts: drop from whatever height
     // you hover at, instead of keeping any flight velocity
     if (!noClip) { grounded = false; vel.y = 0; }
   }
   if (e.code === 'KeyL') {
     setLights(!lightsOn);
-    flash(lightsOn ? 'THE LIGHTS COME ON — 6:00 A.M.' : 'THE LIGHTS GO OUT — 10:00 P.M.');
+    flash(lightsOn ? 'THE LIGHTS COME ON: 6:00 A.M.' : 'THE LIGHTS GO OUT: 10:00 P.M.');
   }
   if (e.code === 'KeyE') inspect();
   // H hides the whole UI: the help card and the top HUD strip together
