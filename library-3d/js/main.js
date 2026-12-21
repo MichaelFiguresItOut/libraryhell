@@ -493,7 +493,12 @@ const matPaper = new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.
 const matSoap = new THREE.MeshStandardMaterial({ color: 0xcfe0da, roughness: 0.4 });
 const matCurtain = new THREE.MeshStandardMaterial({ color: 0xd8e4e6, roughness: 0.9, side: THREE.DoubleSide });
 const matPillow   = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.95 });
-const matMirror   = new THREE.MeshStandardMaterial({ color: 0xa8b8c4, roughness: 0.25, metalness: 0.6, emissive: 0x1a2228, emissiveIntensity: 0.6 });
+// The old narrow lobe (roughness 0.25 / metalness 0.6) turned each point light
+// into a tiny high-contrast highlight that stretched into warm combing streaks
+// along the glass at grazing angles and boiled while strafing; a matte A/B
+// stand-in confirmed the material was the cause. A wide, near-dielectric lobe
+// keeps a soft sheen without the undersampled sparkle.
+const matMirror   = new THREE.MeshStandardMaterial({ color: 0xa8b8c4, roughness: 0.5, metalness: 0.1, emissive: 0x1a2228, emissiveIntensity: 0.7 });
 // chamber ceiling: reads as dimly lit plaster while the lights are on,
 // goes dark at night like the rest of the chamber
 const matRoomCeil = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, emissive: 0x7a746a, emissiveIntensity: 0.55 });
@@ -2385,7 +2390,6 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') inspect();
   // H hides the whole UI: the help card and the top HUD strip together
   if (e.code === 'KeyH') { helpEl.classList.toggle('hidden'); hudEl.classList.toggle('hidden'); }
-
 });
 document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('blur', () => {
