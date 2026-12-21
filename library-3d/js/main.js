@@ -197,7 +197,11 @@ const CHAMBER_RECTS = [];
 for (const bx of BREAKS) {
   for (const side of [1, -1]) {
     const mir = (zz) => (side > 0 ? zz : CHASM_W - zz);
-    const zFront = mir(WING_A.shelf - 0.24), zBack = mir(-12.9);
+    // The front bound reaches past the panel/wall band (-4.08..-3.60) into a
+    // sliver of hall air: at the old -4.08 the rejection let motes spawn
+    // inside the solid band, where their point sprites poke through the inner
+    // face and read as stray specks hanging in the bedroom.
+    const zFront = mir(WING_A.shelf + 0.44), zBack = mir(-12.9);
     CHAMBER_RECTS.push({ x0: bx - 3.5, x1: bx + 3.5,
                          z0: Math.min(zFront, zBack), z1: Math.max(zFront, zBack) });
   }
@@ -441,6 +445,11 @@ const matConcrete = new THREE.MeshStandardMaterial({ map: concreteTex, roughness
 const matPlaster  = new THREE.MeshStandardMaterial({ color: 0x8d887c, roughness: 0.95, dithering: true });
 const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.7, metalness: 0.25 });
 const matRail     = new THREE.MeshStandardMaterial({ color: 0x77402e, roughness: 0.58, metalness: 0.45 });
+// Twin for the chamber fittings (bed frames, bath arms, curtain rods): the
+// hall copy gets the glow-leak mask below so the railing posts stop catching
+// the exit-sign glow through the wall; the room copy keeps it, because a
+// bed frame indoors is supposed to sit in the sign's green pool.
+const matRailRoom = matRail.clone();
 const matFixture  = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, emissive: 0xfff3da, emissiveIntensity: 1.5, roughness: 0.4 });
 const texClockDay   = texClock(Math.PI);
 const texClockNight = texClock(-Math.PI / 3);
@@ -505,6 +514,32 @@ function noHallLeak(mat) {
 const matPlasterIn = noHallLeak(matPlaster.clone());  // chamber walls / soffits
 const matCarpetIn  = noHallLeak(matCarpet.clone());   // chamber floors
 noHallLeak(matRoomCeil);                              // chamber ceilings (chamber-only material)
+
+// The mirror-image leak. The exit glow rides a point light 0.4 m behind the
+// chamber front wall, so with no shadow maps it shines straight through the
+// solid panel and slab and paints a green wash on the corridor-side ceiling
+// and carpet above and in front of each doorway — surfaces the sign cannot
+// possibly light. The chamber clones above keep the glow (the pool around the
+// doorway from inside is the point of it); every large corridor-side surface
+// zeroes green-dominant point lights per fragment instead.
+const GLOW_LEAK_KILL = HALL_LEAK_MARK +
+    '\n\t\tif ( pointLight.color.g > pointLight.color.r ) directLight.color = vec3( 0.0 );';
+function noGlowLeak(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.replace(HALL_LEAK_MARK, GLOW_LEAK_KILL)
+    );
+  };
+  return mat;
+}
+noGlowLeak(matPlaster);
+noGlowLeak(matCarpet);
+// The hall ceiling underside is the slab above (concrete): the carpet layer
+// only covers floor tops, so without this the glow pool painted straight onto
+// concrete over each doorway. Chambers use their own plaster/carpet/ceiling
+// clones, never bare concrete.
+noGlowLeak(matConcrete);
 // door-lintel soffit: plaster colour like matRoomCeil but a gentler emissive
 // floor, so the lintel's unlit underside doesn't read as a black wedge above
 // the doorway (setLights keeps it in step with the room ceilings)
@@ -526,6 +561,19 @@ function booksMat(frontIndex) {
 }
 const booksMatsA = booksMat(4);   // wing A shelves face +z (corridor side)
 const booksMatsB = booksMat(5);   // wing B shelves face -z
+// Hall-side hardware next to a break takes the same leak as the hall ceiling:
+// the glow light sits in the chamber, and the clock, its rim, the shelf run
+// (uprights, box backs, book fronts) and the railing all stand on the hall
+// side of the same solid band. None of them appear inside a chamber except
+// one bathroom shelf (matWoodDark), so masking these costs almost nothing
+// indoors; the chamber's rail fittings ride matRailRoom instead.
+noGlowLeak(matRail);
+noGlowLeak(matClock);
+noGlowLeak(matWoodDark);
+noGlowLeak(matShelfBack);
+for (const m of new Set(booksMatsA.concat(booksMatsB).flat())) {
+  if (m.map) noGlowLeak(m);
+}
 
 /* ------------------------------------------------------------ instancing kit */
 
@@ -1323,11 +1371,17 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           DOOR_IN1 - DOOR_IN0, 3.3 - DOOR_HEAD, 0.48);
 
         // clock: dark rim plus circular face toward the corridor, mirrored on
-        // the opposite block
-        addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.28);
-        addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.33);
-        addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.28, { ry: Math.PI });
-        addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.33, { ry: Math.PI });
+        // the opposite block. Side-gated: these four adds name a wing
+        // literally, so running them on both passes of the side loop stacked
+        // two identical rims and faces per wing — coplanar twins z-fighting
+        // over the whole clock dial.
+        if (side > 0) {
+          addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.28);
+          addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_A.shelf + 0.33);
+        } else {
+          addIM('rim', 'clock', rimGeo, matWoodDark, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.28, { ry: Math.PI });
+          addIM('face', 'clock', faceGeo, matClock, bx - 2.35, y0 + 2.3, WING_B.shelf - 0.33, { ry: Math.PI });
+        }
 
         // digital readout on a small dark plate under the clock face
         const zr = side > 0 ? WING_A.shelf + 0.27 : WING_B.shelf - 0.27;
@@ -1354,7 +1408,11 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
         // food kiosk near the railing, in front of the clock
         addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 0.58, mir(-0.95), { sx: 0.8, sy: 1.16, sz: 0.5 });
         addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.19, mir(-0.95), { sx: 0.9, sy: 0.06, sz: 0.6 });
-        addIM('kioskslot', 'kiosk', unitBox, matWoodDark, bx - 2.35, y0 + 0.82, mir(-1.21), { sx: 0.5, sy: 0.3, sz: 0.02 });
+        // Deeper than the gap between its front and the kiosk face: at 2 cm
+        // the slot's back landed exactly on the kiosk front and stacked
+        // coplanar patches. 6 cm buries the back in the body and stands the
+        // plate 3 cm proud, so no two faces share a plane.
+        addIM('kioskslot', 'kiosk', unitBox, matWoodDark, bx - 2.35, y0 + 0.82, mir(-1.21), { sx: 0.5, sy: 0.3, sz: 0.06 });
         addIM('kiosk', 'kiosk', unitBox, matKiosk, bx - 2.35, y0 + 1.31, mir(-1.1), { sx: 0.05, sy: 0.25, sz: 0.05 });
         // sign slab mounted on the post: its back face (the box's -z face,
         // plain like the edges) sits flush on the post's corridor-facing
@@ -1375,20 +1433,24 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // The west inner face sits at -3.3 so the bookcase run-end caps
           // (which stop 7 cm proud) bury inside the wall solid instead of
           // standing as a z-fighting fin in the room corner. The east inner
-          // face sits at +3.4, flush with the entrance doorway's right jamb:
+          // face sits at +3.42, two cm behind the doorway's right jamb plane:
           // at the old 3.3 the room wall stood 10 cm inboard of the doorway,
-          // so past the jamb it read as a bump-out ridge in the reveal.
+          // so past the jamb it read as a bump-out ridge in the reveal; flush
+          // at 3.4 it put this face coplanar with the panel segment's west
+          // jamb face over their 4 cm overlap and z-fought a full-height
+          // stipple band in the corner. Buried 2 cm inside the jamb solid,
+          // neither face wins.
           const rx = bx, zFront = mir(WING_A.shelf - 0.20), zBack = mir(-10.7);
           const zd = Math.abs(zFront - zBack), zc = (zFront + zBack) / 2;
           addIM('chwall', 'chamber', unitBox, matPlasterIn, rx - 3.4, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
-          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.5, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.52, y0 + 1.65, zc, { sx: 0.2, sy: 3.3, sz: zd });
           addIM('rfloor', 'chamber', roomFloorGeo, matCarpetIn, rx, y0 + 0.02, zc, { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeo, matRoomCeil, rx, y0 + 3.28, zc, { rx: Math.PI / 2 });
 
           // seven beds: metal frames like the railing, white mattresses
           for (const [px, pz, ry0] of BED_SPOTS(rx, mir)) {
             const ry = rym(ry0);
-            addIM('bedframe', 'bed', unitBox, matRail, px, y0 + 0.2, pz, { ry, sx: 0.95, sy: 0.4, sz: 2.0 });
+            addIM('bedframe', 'bed', unitBox, matRailRoom, px, y0 + 0.2, pz, { ry, sx: 0.95, sy: 0.4, sz: 2.0 });
             addIM('matt', 'bed', unitBox, matMattress, px, y0 + 0.48, pz, { ry, sx: 0.88, sy: 0.16, sz: 1.92 });
             const hx = px + Math.sin(ry) * -0.7, hz = pz + Math.cos(ry) * -0.7;
             addIM('pillow', 'bed', unitBox, matPillow, hx, y0 + 0.6, hz, { ry, sx: 0.55, sy: 0.1, sz: 0.32 });
@@ -1447,7 +1509,7 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           // side walls continuing the chamber walls back to the new back wall,
           // the new back wall itself, and floor/ceiling patches for the room
           addIM('chwall', 'chamber', unitBox, matPlasterIn, rx - 3.4, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
-          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.5, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
+          addIM('chwall', 'chamber', unitBox, matPlasterIn, rx + 3.52, y0 + 1.65, mir(-11.8), { sx: 0.2, sy: 3.3, sz: 2.2 });
           addIM('chwall', 'chamber', unitBox, matPlasterIn, rx, y0 + 1.65, mir(-13.0), { sx: 7.2, sy: 3.3, sz: 0.2 });
           addIM('rfloor', 'chamber', roomFloorGeoB, matCarpetIn, rx, y0 + 0.02, mir(-11.8), { rx: -Math.PI / 2 });
           addIM('rceil', 'chamber', roomCeilGeoB, matRoomCeil, rx, y0 + 3.28, mir(-11.8), { rx: Math.PI / 2 });
@@ -1458,8 +1520,8 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('chsoffit', 'chamber', unitBox, matPlasterIn, rx - 0.6, y0 + 2.7, zBack, { sx: 1.2, sy: 1.2, sz: 0.2 });
           // shower in the far (east) corner: tray, arm and head
           addIM('bathtray', 'chamber', unitBox, matMattress, rx + 2.7, y0 + 0.06, mir(-12.2), { sx: 1.2, sy: 0.12, sz: 1.2 });
-          addIM('batharm', 'chamber', unitBox, matRail, rx + 3.28, y0 + 2.15, mir(-12.5), { sx: 0.35, sy: 0.05, sz: 0.05 });
-          addIM('bathhead', 'chamber', headGeo, matRail, rx + 3.15, y0 + 2.08, mir(-12.5));
+          addIM('batharm', 'chamber', unitBox, matRailRoom, rx + 3.28, y0 + 2.15, mir(-12.5), { sx: 0.35, sy: 0.05, sz: 0.05 });
+          addIM('bathhead', 'chamber', headGeo, matRailRoom, rx + 3.15, y0 + 2.08, mir(-12.5));
           // pedestal sink under the paper-goods shelf on the RIGHT wall, the
           // mirror opposite it on the LEFT wall
           addIM('sinkped', 'chamber', unitBox, matKiosk, rx + 3.2, y0 + 0.42, mir(-11.3), { sx: 0.24, sy: 0.84, sz: 0.24 });
@@ -1484,8 +1546,8 @@ let glowLevel = 2.2;   // while the lights are out; a dim wash by day
           addIM('toilet', 'chamber', unitBox, matMattress, rx - 2.87, y0 + 0.48, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.38, sy: 0.04, sz: 0.52 });
           addIM('toilet', 'chamber', unitBox, matMattress, rx - 2.87, y0 + 0.15, mir(-11.3), { ry: rym(Math.PI / 2), sx: 0.22, sy: 0.3, sz: 0.3 });
           // curtain drawn across the shower's two open sides
-          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.7, y0 + 2.02, mir(-11.65), { sx: 1.24, sy: 0.03, sz: 0.03 });
-          addIM('curtrod', 'chamber', unitBox, matRail, rx + 2.15, y0 + 2.02, mir(-12.2), { sx: 0.03, sy: 0.03, sz: 1.24 });
+          addIM('curtrod', 'chamber', unitBox, matRailRoom, rx + 2.7, y0 + 2.02, mir(-11.65), { sx: 1.24, sy: 0.03, sz: 0.03 });
+          addIM('curtrod', 'chamber', unitBox, matRailRoom, rx + 2.15, y0 + 2.02, mir(-12.2), { sx: 0.03, sy: 0.03, sz: 1.24 });
           addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.7, y0 + 1.08, mir(-11.65));
           addIM('curtain', 'chamber', curtainGeo, matCurtain, rx + 2.15, y0 + 1.08, mir(-12.2), { ry: rym(Math.PI / 2) });
           // toilet paper on a bracket on the bedroom-side wall (the solid part
@@ -1724,15 +1786,42 @@ scene.add(decalMesh);
 const DUST_X_PERIOD = WRAP_PERIOD;
 const DUST_PER_COLUMN = 23000;        // motes per 276 × 115 m column
 const DUST_N = DUST_PER_COLUMN * 21;  // 7 x-columns × 3 y-periods
+
+// Dust lives in the open hall only: the enclosed rooms (bed/bath chambers and
+// stairwell pockets) are rejection-sampled empty so no mote ever hangs inside
+// one. Chambers are 3.28 m tall per storey; the stair pockets run the full
+// storey height because the flights climb through them.
+const CHAMBER_CEIL = 3.28;
+const STAIR_POCKET_Z0 = -10.6, STAIR_POCKET_Z1 = -3.9;
+function inEnclosedRoom(x, y, z) {
+  const ly = y - Math.floor(y / FLOOR_H) * FLOOR_H;   // height above storey floor
+  for (const r of CHAMBER_RECTS) {
+    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && ly < CHAMBER_CEIL) return true;
+  }
+  for (const m of STAIR_XS) {
+    if (x >= m - ZONE_ST && x <= m + ZONE_ST &&
+        z >= STAIR_POCKET_Z0 && z <= STAIR_POCKET_Z1) return true;
+    // the mirrored wing's pocket: without this band motes hang inside the
+    // opposite stairwell's enclosed volume
+    if (x >= m - ZONE_ST && x <= m + ZONE_ST &&
+        z >= CHASM_W - STAIR_POCKET_Z1 && z <= CHASM_W - STAIR_POCKET_Z0) return true;
+  }
+  return false;
+}
 const dustGeo = new THREE.BufferGeometry();
 const dustPos = new Float32Array(DUST_N * 3);
 for (let ix = -3; ix <= 3; ix++) {
   for (let k = -1; k <= 1; k++) {
     for (let i = 0; i < DUST_PER_COLUMN; i++) {
       const o = (((ix + 3) * 3 + (k + 1)) * DUST_PER_COLUMN + i) * 3;
-      dustPos[o] = rr(-DUST_X_PERIOD / 2, DUST_X_PERIOD / 2) + ix * DUST_X_PERIOD;
-      dustPos[o + 1] = rr(-WRAP_Y_PERIOD / 2, WRAP_Y_PERIOD / 2) + k * WRAP_Y_PERIOD;
-      dustPos[o + 2] = rr(-14, 31);
+      let x, y, z, tries = 0;
+      do {
+        x = rr(-DUST_X_PERIOD / 2, DUST_X_PERIOD / 2) + ix * DUST_X_PERIOD;
+        y = rr(-WRAP_Y_PERIOD / 2, WRAP_Y_PERIOD / 2) + k * WRAP_Y_PERIOD;
+        z = rr(-14, 31);
+      } while (tries++ < 12 && inEnclosedRoom(x, y, z));
+      if (inEnclosedRoom(x, y, z)) z = rr(6, 31);   // stray rejection → chasm air
+      dustPos[o] = x; dustPos[o + 1] = y; dustPos[o + 2] = z;
     }
   }
 }
@@ -1754,12 +1843,16 @@ const dustMat = new THREE.PointsMaterial({
   color: 0x8f8471, size: 0.055, map: moteTexture(), transparent: true, opacity: 0.55,
   sizeAttenuation: true, depthWrite: false,
 });
-// a world-anchored field lets the player drift into a mote, and a point sprite
-// right at the camera renders as a huge square: zero out motes inside 1.6 m
+// A world-anchored field lets the player drift into a mote, and a point sprite
+// right at the camera renders as a huge square, so near motes fade out. The
+// fade has to be smooth: with a hard cutoff a mote popped out of existence the
+// instant the player walked within 1.6 m of it, which read as the whole dust
+// field refreshing away whenever they moved. A smoothstep over 0.9-1.8 m
+// shrinks each mote to nothing gently instead.
 dustMat.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader.replace(
     'gl_PointSize *= ( scale / - mvPosition.z );',
-    'gl_PointSize *= ( scale / - mvPosition.z );\n    if (length(mvPosition.xyz) < 1.6) gl_PointSize = 0.0;'
+    'gl_PointSize *= ( scale / - mvPosition.z );\n    gl_PointSize *= smoothstep( 0.9, 1.8, length( mvPosition.xyz ) );'
   );
 };
 const dust = new THREE.Points(dustGeo, dustMat);

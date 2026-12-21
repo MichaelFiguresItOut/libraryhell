@@ -202,8 +202,22 @@ that period or sit beyond the fog line** (FogExp2 density 0.006 ≈ 300 m).
 - The dust motes hang in world space in all directions and the field repeats
   with both periods (276 m in x, 115 m in y), so the rule holds for them too.
   The settle is a uniform object offset (invisible, the field is y-periodic)
-  and motes within 1.6 m of the eye are zeroed in the vertex shader, so the
-  966k-mote field costs nothing per frame in JS.
+  and motes near the eye fade out in the vertex shader — a smoothstep over
+  0.9–1.8 m of view-space distance, not a hard cut: zeroing a mote the
+  instant it entered 1.6 m made the whole field read as "refreshing" every
+  time the player walked forward, because motes popped out one by one at a
+  fixed radius while the camera moved through them. Beyond 1.8 m the size is
+  untouched, so the field costs nothing per frame in JS.
+- The dust lives in the open hall only. The enclosed rooms — bed/bath
+  chambers (3.28 m tall per storey) and stairwell pockets (full storey, on
+  both wings) — are rejection-sampled empty at generation time
+  (`inEnclosedRoom`), so no mote ever hangs inside one; a verified count over
+  the whole 483 k-mote field returns zero motes in those volumes while the
+  hall keeps its specks. The chamber rectangles reach past the panel/wall
+  band into a sliver of hall air: stopping the exclusion at the inner face
+  let motes spawn inside the solid band, where their sprites read as stray
+  specks hanging in the bedroom (and, in the first mirror-image pass, the
+  opposite wing's stair pocket had no exclusion at all).
 
 ## Shelf-wall generation — chamber, books, stairwell, books, chamber
 
@@ -305,6 +319,22 @@ in this scene hit it, plus one wash-out that only looked like it:
   of the old inner face, and with the wall further out their end caps bury
   inside the wall solid instead of standing as a z-fighting fin in the
   room corner (a full-height sliver beside the head of the back-row bed).
+- **Clock rims and faces stacked twice (fixed).** The shelf-wall side loop
+  adds the mirrored clock hardware per wing, but the four rim/face instances
+  named a wing literally instead of using the loop's side, so both passes ran
+  on every iteration: each clock carried two coincident rims and two
+  coincident dials. A raycast grid over the corner returned identical hit
+  pairs (same point, same UUID, different instance ids) — the classic
+  coplanar twin. The adds are now side-gated, one pair per clock.
+- **Kiosk slot plate (fixed).** The dark slot plate on each kiosk was 2 cm
+  deep into a 2 cm gap, putting its back face exactly on the kiosk front —
+  a coplanar rectangle fighting over the plate. Now 6 cm deep: back buried in
+  the body, front standing 3 cm proud.
+- **Chamber east wall vs panel jamb (fixed).** The chamber side walls sat
+  flush with the break-panel jambs; where an east wall's inner face met a
+  panel segment's west jamb face over their 4 cm overlap the two stippled
+  plaster fronts fought a full-height band in the room corner. The wall now
+  starts 2 cm behind the jamb plane, buried inside the jamb solid.
 - **Break panels vs book spines (fixed).** The break panels that frame the
   chamber doorway are flush with the shelf wall plane, and one break's left
   panel reaches into a book run (x 3.4–4.84 m), putting its front exactly
@@ -328,8 +358,8 @@ margin (2 cm behind the book faces), never exactly flush.
 
 ## Light leaks and banded gradients (halos, moiré)
 
-Two artefacts showed up on the flat plaster chamber walls, both cured in
-`js/main.js` / `css/style.css`:
+Three artefacts showed up around the chamber walls and light pools, all cured
+in `js/main.js` / `css/style.css`:
 
 1. **Oblong halos.** The scene has no shadow maps, so every point light
    lights every surface: the warm hallway fixtures and stairwell lamps
@@ -354,9 +384,24 @@ Two artefacts showed up on the flat plaster chamber walls, both cured in
    `dithering: true` remains on every smooth plaster and carpet material so
    scene-side ramps dissolve into noise instead of bands.
 
+3. **Green glow leaking the other way (fixed).** Item 1 masks warm light
+   from chambers; the mirror defect was the exit-sign glow (`0x44ff88`)
+   passing through chamber walls onto hall-side surfaces — at night a green
+   wash pooled on the corridor ceiling above each doorway and on the carpet
+   around it. A second shader patch (`noGlowLeak`, same hook) goes on the
+   hall-side materials and zeroes green-dominant point lights. The ceiling
+   underside needed it most: the carpet layer only covers floor tops, so the
+   hall ceiling is bare concrete slab and took the pool directly. The same
+   leak ran through the panel band onto the hall-side hardware next to each
+   break — clock face and rim, shelf uprights, box backs, book fronts and
+   the railing posts — so `noGlowLeak` goes on those materials too. The
+   rail's chamber twin (`matRailRoom`) keeps the glow: bed frames and bath
+   fittings indoors are supposed to sit in the sign's pool.
+
 The rule going forward: chamber surfaces must never receive warm-dominant
-point light, and no smooth full-screen ramp (shader or CSS) ships at all —
-dither only breaks quantisation bands, not the perceived ring.
+point light, hall-side surfaces never receive the green glow, and no smooth
+full-screen ramp (shader or CSS) ships at all — dither only breaks
+quantisation bands, not the perceived ring.
 
 ## Honest limitations
 
