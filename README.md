@@ -7,8 +7,9 @@ instead.
 A walkable/flyable 3D scene of the infinite library from Steven L. Peck's
 *A Short Stay in Hell* (an afterlife retelling of Borges' *The Library of
 Babel*), built with three.js. No build step, no dependencies to install:
-three.js is vendored locally in `vendor/`, so it works offline. I also
-post videos on YouTube: <https://www.youtube.com/@MichaelFiguresItOut>.
+three.js is vendored locally in `vendor/`, so it works offline.
+
+I also post videos on YouTube: <https://www.youtube.com/@MichaelFiguresItOut>.
 
 ## Run it
 
